@@ -115,16 +115,21 @@
   });
 
   const nodes = [
-    {id:'operator', name:'Operator', role:'Human operator', x:89,y:105, shape:'diamond', description:'The operator delegates a limited review task. The grant connects a human decision to the agent that receives it.'},
-    {id:'grant', name:'Scoped grant', role:'Delegated permission', x:253,y:60, shape:'hex', description:'The grant permits reading a case record. Its scope provides the reference for checking which actions the agent was allowed to request.'},
-    {id:'agent', name:'Review agent', role:'Autonomous agent', x:265,y:177, shape:'circle', description:'The review agent receives a scoped grant from an operator, then requests access to a records tool.'},
-    {id:'tool', name:'Records tool', role:'Enterprise tool', x:452,y:106, shape:'square', description:'The records tool receives the read request and accesses a case record. Both relationships are observed in this example.'},
-    {id:'record', name:'Case record', role:'Resource', x:522,y:234, shape:'hex', description:'The record is read through the authorized tool. A separate path from a worker process has incomplete evidence, so its outcome remains unknown.'},
-    {id:'process', name:'Worker process', role:'Process', x:346,y:285, shape:'square', description:'A worker starts during the review. Its relationship to the agent is unusual in this example. Evidence linking it to the case record is incomplete.'},
-    {id:'observer', name:'Observer', role:'Execution observer', x:100,y:250, shape:'diamond', description:'The independent observer records the agent and worker process, helping distinguish recorded actions from inferred relationships.'}
+    {id:'operator', name:'Operator', role:'Human operator', x:89,y:105, shape:'diamond', description:'A defence researcher authorizes a document review. The signed grant identifies the agent, the approved document and the permission to read it.'},
+    {id:'grant', name:'Scoped grant', role:'Delegated permission', x:253,y:60, shape:'hex', description:'The grant permits reading one approved document. The review agent can delegate that task. Neither agent has permission to edit the file.'},
+    {id:'agent', name:'Review agent', role:'Parent agent', x:265,y:177, shape:'circle', description:'The grant permits the review agent to read an approved document. The recorded read matches that grant. The agent delegates a read-only task to a child agent.'},
+    {id:'child', name:'Child agent', role:'Delegated agent', x:398,y:198, shape:'circle', description:'The child inherits read-only access, then asks the tool to edit the document. The recorded request exceeds its signed permissions. Whether the file changed is a separate question.'},
+    {id:'tool', name:'Document tool', role:'Enterprise tool', x:452,y:99, shape:'square', description:'The tool records an authorized read by the review agent and an out-of-scope edit request from the child. Only the read has a recorded outcome.'},
+    {id:'record', name:'Document', role:'Protected resource', x:532,y:247, shape:'hex', description:'The tool records a read of the approved document. Evidence of a write is missing, so the outcome of the edit request remains unproven.'},
+    {id:'process', name:'Worker process', role:'Process', x:323,y:289, shape:'square', description:'A worker starts on behalf of the child agent. A process event alone cannot establish that the worker changed the document.'},
+    {id:'observer', name:'Observer', role:'Execution observer', x:100,y:250, shape:'diamond', description:'The observer records the worker starting. Investigators can compare that event with the signed grant and the separate tool record.'}
   ];
   const edges = [
-    ['operator','grant','observed',-16],['operator','agent','observed',14],['grant','agent','observed',18],['agent','tool','observed',-25],['tool','record','observed',-15],['agent','process','unusual',-18],['process','record','gap',17],['observer','process','observed',25],['observer','agent','observed',-20]
+    ['operator','grant','observed',-16],['grant','agent','observed',18],
+    ['agent','tool','observed',-25],['agent','child','observed',12],
+    ['child','tool','unusual',-14],['tool','record','observed',-15],
+    ['child','process','observed',-18],['process','record','gap',17],
+    ['observer','process','observed',25]
   ];
   const colors = {observed:'#ccaddf',unusual:'#ba82ff',gap:'#aaa2b7'};
   const svg = select('#relationship-map');
