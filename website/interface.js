@@ -9,7 +9,7 @@
     menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
   }
   menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
-  nav.addEventListener('click', () => setMenu(false));
+  nav.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && nav.classList.contains('open')) {
       setMenu(false);
@@ -115,14 +115,14 @@
   });
 
   const nodes = [
-    {id:'operator', name:'Operator', role:'Human operator', x:89,y:105, shape:'diamond', description:'A defence researcher authorizes a document review. The signed grant identifies the agent, the approved document and the permission to read it.'},
-    {id:'grant', name:'Scoped grant', role:'Delegated permission', x:253,y:60, shape:'hex', description:'The grant permits reading one approved document. The review agent can delegate that task. Neither agent has permission to edit the file.'},
-    {id:'agent', name:'Review agent', role:'Parent agent', x:265,y:177, shape:'circle', description:'The grant permits the review agent to read an approved document. The recorded read matches that grant. The agent delegates a read-only task to a child agent.'},
-    {id:'child', name:'Child agent', role:'Delegated agent', x:398,y:198, shape:'circle', description:'The child inherits read-only access, then asks the tool to edit the document. The recorded request exceeds its signed permissions. Whether the file changed is a separate question.'},
-    {id:'tool', name:'Document tool', role:'Enterprise tool', x:452,y:99, shape:'square', description:'The tool records an authorized read by the review agent and an out-of-scope edit request from the child. Only the read has a recorded outcome.'},
-    {id:'record', name:'Document', role:'Protected resource', x:532,y:247, shape:'hex', description:'The tool records a read of the approved document. Evidence of a write is missing, so the outcome of the edit request remains unproven.'},
-    {id:'process', name:'Worker process', role:'Process', x:323,y:289, shape:'square', description:'A worker starts on behalf of the child agent. A process event alone cannot establish that the worker changed the document.'},
-    {id:'observer', name:'Observer', role:'Execution observer', x:100,y:250, shape:'diamond', description:'The observer records the worker starting. Investigators can compare that event with the signed grant and the separate tool record.'}
+    {id:'operator', name:'Manager', role:'Finance manager', x:89,y:105, shape:'diamond', description:'The manager grants permission to draft one supplier payment. Release requires a separate approval.'},
+    {id:'grant', name:'Mandate', role:'Delegated permission', x:253,y:60, shape:'hex', description:'The mandate names the supplier, sets a ₹25,000 limit and permits preparation only.'},
+    {id:'agent', name:'Payments agent', role:'Parent agent', x:265,y:177, shape:'circle', description:'The payments agent may draft a ₹25,000 instruction for the approved supplier. Only the finance manager can authorize release.'},
+    {id:'child', name:'Delegated agent', role:'Task delegation', x:398,y:198, shape:'circle', description:'The delegated agent requests release. That exceeds its draft-only mandate. The request needs review and there is no evidence of settlement.'},
+    {id:'tool', name:'Payment tool', role:'Finance tool', x:452,y:99, shape:'square', description:'The tool records a draft and a release request. A request alone does not establish that money moved.'},
+    {id:'record', name:'Instruction', role:'Payment record', x:532,y:247, shape:'hex', description:'The instruction identifies the supplier and amount. Settlement remains unconfirmed until a provider confirmation can be matched.'},
+    {id:'process', name:'Worker', role:'Process', x:323,y:289, shape:'square', description:'The worker handled the request. A process event shows execution but cannot establish settlement.'},
+    {id:'observer', name:'Observer', role:'Execution observer', x:100,y:250, shape:'diamond', description:'The observer records supported process activity so reviewers can compare it with the signed mandate.'}
   ];
   const edges = [
     ['operator','grant','observed',-16],['grant','agent','observed',18],
@@ -225,4 +225,28 @@
   }
   updateNode('agent');
   if (!animated) svg.pauseAnimations?.();
+})();
+(() => {
+  document.querySelector('.news button').onclick = () => document.querySelector('.news').hidden = true;
+  const nav = document.querySelector('#navigation');
+  nav.addEventListener('click', e => {
+    if (e.target.closest('a')) nav.querySelectorAll('details').forEach(d => d.open = false);
+  });
+  document.addEventListener('click', e => {
+    if (!nav.contains(e.target)) nav.querySelectorAll('details').forEach(d => d.open = false);
+  });
+  const choice = document.querySelector('#op-choice');
+  const show = () => document.querySelectorAll('.sector-list article').forEach((a,i) => a.hidden = i !== choice.selectedIndex);
+  choice.addEventListener('change',show);
+  show();
+  const steps = ['1 of 3 · Mandate. A finance manager authorizes preparation of a ₹25,000 instruction for one supplier.', '2 of 3 · Review. The agent matches the invoice and prepares a draft. A release request exceeds its permission and requires human review.', '3 of 3 · Evidence. The draft and request are recorded. Settlement stays unconfirmed until a matching provider record arrives.'];
+  let i = 0;
+  const next = document.querySelector('#tour-next');
+  function render() {
+    document.querySelector('#tour-step').textContent = steps[i];
+    next.textContent = i === 2 ? 'Replay walkthrough' : 'Next step →';
+  }
+  next.onclick = () => { i = (i+1)%steps.length; render(); };
+  document.querySelector('#tour-dialog').addEventListener('close', () => { i=0; render(); });
+  render();
 })();
