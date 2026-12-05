@@ -1,76 +1,130 @@
-(() => {
-  'use strict';
-  const select = (selector) => document.querySelector(selector);
-  const menu = select('.menu-toggle');
-  const nav = select('#navigation');
-  function setMenu(open) {
-    nav.classList.toggle('open', open);
-    menu.setAttribute('aria-expanded', String(open));
-    menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+'use strict';
+
+const find = (selector, root = document) => root.querySelector(selector);
+const findAll = (selector, root = document) => [...root.querySelectorAll(selector)];
+const nav = find('#navigation');
+const menuToggle = find('.menu-toggle');
+const menus = findAll('.nav-drop');
+const desktop = matchMedia('(min-width:781px)');
+
+function closeDropdowns(except) {
+  for (const menu of menus) {
+    if (menu !== except) menu.open = false;
   }
-  menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
-  nav.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && nav.classList.contains('open')) {
-      setMenu(false);
-      menu.focus();
+}
+
+function setMenu(open) {
+  nav.classList.toggle('open', open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  if (!open) closeDropdowns();
+}
+
+menuToggle.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+desktop.addEventListener('change', () => setMenu(false));
+for (const menu of menus) {
+  find('summary', menu).addEventListener('click', () => closeDropdowns(menu));
+}
+nav.addEventListener('click', event => {
+  if (event.target.closest('a')) setMenu(false);
+});
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.mast')) setMenu(false);
+});
+nav.addEventListener('focusout', event => {
+  if (event.relatedTarget && !nav.contains(event.relatedTarget)) closeDropdowns();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || find('dialog[open]')) return;
+  const openMenu = menus.find(menu => menu.open);
+  if (openMenu) {
+    openMenu.open = false;
+    find('summary', openMenu).focus();
+  } else if (nav.classList.contains('open')) {
+    setMenu(false);
+    menuToggle.focus();
+  }
+});
+find('.news button').addEventListener('click', () => {
+  find('.news').hidden = true;
+  find('.mast .brand').focus();
+});
+
+// Each tour state shows the evidence available at that point in a proposed workflow.
+const tour = [
+  {name:'Mandate', state:'Signed mandate', amount:'₹25,000 limit', fields:[['Issuer','Finance manager'],['Agent scope','Prepare instruction'],['Beneficiary','Approved supplier']], title:'Inspect the grant', copy:'The manager authorizes the agent to prepare a supplier instruction within this limit. Release authority stays with the manager.'},
+  {name:'Review', state:'Draft instruction', amount:'₹25,000 proposed', fields:[['Invoice','Within delegated limit'],['Prepared by','Payments agent'],['Release decision','Manager approval required']], title:'Review the instruction', copy:'The agent checked the amount and supplier. The prepared instruction goes to the named approver before funds can be released.'},
+  {name:'Evidence', state:'Settlement review', amount:'₹25,000 instruction', fields:[['Approval record','Manager approved'],['Provider reference','Awaiting confirmation'],['Ledger status','Open for review']], title:'Check the evidence', copy:'Approval establishes who authorized release. The reviewer keeps settlement open until a matching provider confirmation arrives.'}
+];
+const tourNav = find('.tour-nav');
+const tourBack = find('#tour-back');
+const tourNext = find('#tour-next');
+let tourIndex = 0;
+tour.forEach((step, index) => {
+  const item = document.createElement('li');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = step.name;
+  button.addEventListener('click', () => showTour(index));
+  item.append(button);
+  tourNav.append(item);
+});
+function replaceFields(container, fields) {
+  const rows = fields.map(([label, value]) => {
+    const row = document.createElement('div');
+    const key = document.createElement('dt');
+    const detail = document.createElement('dd');
+    key.textContent = label;
+    detail.textContent = value;
+    row.append(key, detail);
+    return row;
+  });
+  container.replaceChildren(...rows);
+}
+function showTour(index) {
+  tourIndex = index;
+  const step = tour[index];
+  findAll('button', tourNav).forEach((button, i) => {
+    if (i === index) button.setAttribute('aria-current','step');
+    else button.removeAttribute('aria-current');
+  });
+  find('#tour-state').textContent = step.state;
+  find('#tour-amount').textContent = step.amount;
+  find('#tour-step').textContent = step.title;
+  find('#tour-copy').textContent = step.copy;
+  replaceFields(find('#tour-fields'), step.fields);
+  tourBack.hidden = index === 0;
+  tourNext.textContent = index === tour.length - 1 ? 'Finish tour' : 'Next step';
+}
+tourNext.addEventListener('click', () => {
+  if (tourIndex === tour.length - 1) find('#tour-dialog').close();
+  else showTour(tourIndex + 1);
+});
+tourBack.addEventListener('click', () => showTour(Math.max(0, tourIndex - 1)));
+
+const film = find('#film-dialog video');
+for (const opener of findAll('[data-open]')) {
+  opener.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const name = opener.dataset.open;
+    const dialog = document.getElementById(name + '-dialog');
+    if (name === 'tour') showTour(0);
+    dialog.showModal();
+    if (name === 'film') {
+      film.currentTime = 0;
+      film.play().catch(() => {}); // Native controls remain available if the browser requires a second gesture.
     }
   });
-  document.addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('.mast') && nav.classList.contains('open')) setMenu(false);
+}
+for (const dialog of findAll('dialog')) {
+  find('.dismiss', dialog).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
   });
-  window.matchMedia('(min-width:751px)').addEventListener('change', () => setMenu(false));
-
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const motion = select('.motion');
-  let animated = !reduce.matches;
-  function setMotion(on) {
-    animated = on;
-    motion.classList.toggle('is-paused', !on);
-    motion.setAttribute('aria-label', on ? 'Pause graphics animation' : 'Play graphics animation');
-    motion.title = motion.getAttribute('aria-label');
-    document.body.classList.toggle('motion-off', !on);
-    window.dispatchEvent(new CustomEvent('vanian:motion', {detail: on}));
-    const graph = select('#relationship-map');
-    if (on) graph.unpauseAnimations?.();
-    else graph.pauseAnimations?.();
-  }
-  motion.addEventListener('click', () => setMotion(!animated));
-  reduce.addEventListener('change', () => setMotion(!reduce.matches));
-  setMotion(animated);
-  if ('IntersectionObserver' in window) {
-    const reveal = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add('arrived');
-        reveal.unobserve(entry.target);
-      }
-    }, {threshold:.13});
-    document.querySelectorAll('.reveal').forEach(el => reveal.observe(el));
-  }
-
-  document.querySelectorAll('[data-open]').forEach(trigger => {
-    trigger.addEventListener('click', (event) => {
-      const dialog = document.getElementById(trigger.dataset.open + '-dialog');
-      if (!dialog?.showModal) return;
-      event.preventDefault();
-      setMenu(false);
-      document.body.classList.add('dialog-active');
-      dialog.showModal();
-      if (trigger.dataset.open === 'demo') dialog.querySelector('input').focus({preventScroll:true});
-    });
-  });
-  document.querySelectorAll('dialog').forEach(dialog => {
-    dialog.querySelector('.dismiss').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('click', event => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
-    });
-    dialog.addEventListener('close', () => document.body.classList.remove('dialog-active'));
-  });
-
-  const demo = select('#demo-form');
+}
+find('#film-dialog').addEventListener('close', () => film.pause());
+  const demo = find('#demo-form');
   demo.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(demo);
@@ -114,139 +168,84 @@
     demo.querySelector('.draft-status').hidden = true;
   });
 
-  const nodes = [
-    {id:'operator', name:'Manager', role:'Finance manager', x:89,y:105, shape:'diamond', description:'The manager grants permission to draft one supplier payment. Release requires a separate approval.'},
-    {id:'grant', name:'Mandate', role:'Delegated permission', x:253,y:60, shape:'hex', description:'The mandate names the supplier, sets a ₹25,000 limit and permits preparation only.'},
-    {id:'agent', name:'Payments agent', role:'Parent agent', x:265,y:177, shape:'circle', description:'The payments agent may draft a ₹25,000 instruction for the approved supplier. Only the finance manager can authorize release.'},
-    {id:'child', name:'Delegated agent', role:'Task delegation', x:398,y:198, shape:'circle', description:'The delegated agent requests release. That exceeds its draft-only mandate. The request needs review and there is no evidence of settlement.'},
-    {id:'tool', name:'Payment tool', role:'Finance tool', x:452,y:99, shape:'square', description:'The tool records a draft and a release request. A request alone does not establish that money moved.'},
-    {id:'record', name:'Instruction', role:'Payment record', x:532,y:247, shape:'hex', description:'The instruction identifies the supplier and amount. Settlement remains unconfirmed until a provider confirmation can be matched.'},
-    {id:'process', name:'Worker', role:'Process', x:323,y:289, shape:'square', description:'The worker handled the request. A process event shows execution but cannot establish settlement.'},
-    {id:'observer', name:'Observer', role:'Execution observer', x:100,y:250, shape:'diamond', description:'The observer records supported process activity so reviewers can compare it with the signed mandate.'}
-  ];
-  const edges = [
-    ['operator','grant','observed',-16],['grant','agent','observed',18],
-    ['agent','tool','observed',-25],['agent','child','observed',12],
-    ['child','tool','unusual',-14],['tool','record','observed',-15],
-    ['child','process','observed',-18],['process','record','gap',17],
-    ['observer','process','observed',25]
-  ];
-  const colors = {observed:'#ccaddf',unusual:'#ba82ff',gap:'#aaa2b7'};
-  const svg = select('#relationship-map');
-  const ns = 'http://www.w3.org/2000/svg';
-  function element(tag, attributes, parent) {
-    const el = document.createElementNS(ns,tag);
-    Object.entries(attributes).forEach(([key,value]) => el.setAttribute(key,String(value)));
-    parent.append(el);
-    return el;
-  }
-  const haze = element('defs',{},svg);
-  const halo = element('radialGradient',{id:'agent-halo'},haze);
-  element('stop',{offset:'0%','stop-color':'#b190f0','stop-opacity':'.27'},halo);
-  element('stop',{offset:'100%','stop-color':'#8b5cf6','stop-opacity':'0'},halo);
-  element('ellipse',{cx:265,cy:177,rx:120,ry:104,fill:'url(#agent-halo)'},svg);
+const solutions = [
+  {id:'accounts-payable', name:'Accounts payable', title:'Prepare the right supplier instruction', copy:'A finance agent can compare an invoice with the purchase order and the beneficiary in its mandate.', checks:['Match invoice and order details','Check the amount against the signed limit','Route a mismatch to a human reviewer'], doc:'Invoice review',record:'Supplier invoice', steps:['Purchase order matched','Beneficiary checked','Manager review'],color:'#dce3f6'},
+  {id:'treasury', name:'Treasury',title:'Prepare transfers within a treasury mandate',copy:'A proposed treasury agent assembles the cash position and prepares a transfer for an authorized reviewer.',checks:['Gather the approved account balances','Limit proposals to designated accounts','Escalate amounts beyond the mandate'],doc:'Treasury review',record:'Transfer proposal',steps:['Cash position prepared','Account scope checked','Treasurer review'],color:'#d8e8e4'},
+  {id:'reconciliation',name:'Reconciliation',title:'Find the record behind a ledger entry',copy:'A reconciliation agent would match an approved instruction to its provider reference and ledger entry.',checks:['Match amount and beneficiary','Link the external provider reference','Leave unmatched entries open'],doc:'Reconciliation',record:'Settlement record',steps:['Instruction located','Approval linked','Provider reference pending'],color:'#fae4bf'},
+  {id:'exceptions',name:'Exceptions',title:'Bring the right evidence to a reviewer',copy:'When the amount, beneficiary or provider reference differs, a proposed exception workflow gathers the available records for a person to resolve.',checks:['Identify the conflicting or missing field','Gather the grant and supporting events','Assign an owner for the open question'],doc:'Exception review',record:'Beneficiary mismatch',steps:['Mismatch identified','Mandate attached','Owner review'],color:'#e4dded'}
+];
+const tabs = find('.tabs');
+const panel = find('#solution-panel');
+const tabButtons = [];
+function fillList(container, items) {
+  container.replaceChildren(...items.map(text => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    return item;
+  }));
+}
+function chooseSolution(index) {
+  const item = solutions[index];
+  tabButtons.forEach((tab, i) => {
+    tab.setAttribute('aria-selected', String(i === index));
+    tab.tabIndex = i === index ? 0 : -1;
+  });
+  panel.setAttribute('aria-labelledby', item.id);
+  find('#sol-title').textContent = item.title;
+  find('#sol-copy').textContent = item.copy;
+  find('#sol-doc').textContent = item.doc;
+  find('#sol-record').textContent = item.record;
+  find('.sol-figure').style.backgroundColor = item.color;
+  fillList(find('#sol-list'), item.checks);
+  fillList(find('#sol-steps'), item.steps);
+}
+solutions.forEach((item, index) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = item.id;
+  button.textContent = item.name;
+  button.setAttribute('role','tab');
+  button.setAttribute('aria-controls',panel.id);
+  button.addEventListener('click', () => chooseSolution(index));
+  button.addEventListener('keydown', event => {
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % solutions.length;
+    else if (event.key === 'ArrowLeft') next = (index + solutions.length - 1) % solutions.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = solutions.length - 1;
+    else return;
+    event.preventDefault();
+    chooseSolution(next);
+    tabButtons[next].focus();
+  });
+  tabButtons.push(button);
+  tabs.append(button);
+});
+function matchSolutionHash(hash) {
+  const index = solutions.findIndex(s => '#' + s.id === hash);
+  if (index >= 0) chooseSolution(index);
+}
+chooseSolution(0);
+matchSolutionHash(location.hash);
+window.addEventListener('hashchange', () => matchSolutionHash(location.hash));
+for (const link of findAll('a[href^="#"]')) {
+  link.addEventListener('click', () => matchSolutionHash(link.hash));
+}
 
-  // A faint, unlabelled neighborhood gives the selected entities spatial context.
-  for (const [cx,cy,r,count] of [[155,160,68,21],[390,188,75,26],[252,210,125,24]]) {
-    const dots = Array.from({length:count}, (_, i) => {
-      const angle = i * 2.39996, radius = r * Math.sqrt((i + .5)/count);
-      return [cx + Math.cos(angle)*radius*1.3, cy + Math.sin(angle)*radius*.77];
-    });
-    dots.forEach(([x,y],i) => {
-      if (i > 2) element('line',{x1:x,y1:y,x2:dots[i-3][0],y2:dots[i-3][1],stroke:'#827693','stroke-width':'.6',opacity:'.24'},svg);
-      element('circle',{cx:x,cy:y,r:i % 5 === 0 ? 1.6 : 1, fill:'#9783a7',opacity:'.48'},svg);
-    });
-  }
-  const paths = [];
-  const widgets = [];
-  const byId = new Map(nodes.map(n => [n.id,n]));
-  edges.forEach(([from,to,type,bend], index) => {
-    const a=byId.get(from), b=byId.get(to);
-    const dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy);
-    const d='M '+a.x+' '+a.y+' Q '+((a.x+b.x)/2-dy/len*bend)+' '+((a.y+b.y)/2+dx/len*bend)+' '+b.x+' '+b.y;
-    const edge=element('path',{d,fill:'none',stroke:colors[type],'stroke-width':type==='unusual'?1.8:1,'stroke-dasharray':type==='gap'?'3 5':'none'},svg);
-    let bead;
-    if (type !== 'gap') {
-      bead = element('circle',{r:type==='unusual'?2.3:1.7,fill:colors[type],'aria-hidden':'true'},svg);
-      element('animateMotion',{dur:(5 + index*.44)+'s',begin:('-'+index*1.4)+'s',repeatCount:'indefinite',path:d},bead);
-    }
-    paths.push({from,to,edge,bead});
-  });
-  const geometry = {diamond:['polygon',{points:'0,-12 12,0 0,12 -12,0'}],hex:['polygon',{points:'-7,-11 7,-11 13,0 7,11 -7,11 -13,0'}],square:['rect',{x:-10,y:-10,width:20,height:20,rx:2}],circle:['circle',{r:14}]};
-  nodes.forEach((node,idx) => {
-    const group=element('g',{class:'map-node',role:'button',tabindex:'0','aria-label':node.name+', '+node.role,'aria-pressed':'false',transform:'translate('+node.x+' '+node.y+')'},svg);
-    element('circle',{r:36,fill:'transparent'},group);
-    element('circle',{r:22,class:'halo'},group);
-    const [tag,coords]=geometry[node.shape];
-    element(tag,{...coords,class:'body',fill:node.id==='agent'?'#312247':'#181825',stroke:node.id==='agent'?'#d1b9ff':'#9d94b9','stroke-width':1.15},group);
-    element('circle',{r:node.id==='agent'?4:2,fill:node.id==='agent'?'#d6bfff':'#d3acdf'},group);
-    const text=element('text',{y:33,'text-anchor':'middle'},group);
-    text.textContent=node.name;
-    const activate=() => updateNode(node.id);
-    group.addEventListener('click',activate);
-    group.addEventListener('focus',activate);
-    group.addEventListener('pointerenter',event=>{if (event.pointerType==='mouse') activate();});
-    group.addEventListener('keydown', event => {
-      if (event.key==='Enter'||event.key===' ') {event.preventDefault();activate();}
-      if (['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(event.key)) {
-        event.preventDefault();
-        const offset=['ArrowRight','ArrowDown'].includes(event.key)?1:-1;
-        widgets[(idx+offset+widgets.length)%widgets.length].group.focus();
-      }
-    });
-    widgets.push({id:node.id,group});
-  });
-  let current = '';
-  function updateNode(id) {
-    if (id===current) return;
-    current=id;
-    const node=byId.get(id);
-    select('#node-role').textContent=node.role;
-    select('#node-name').textContent=node.name;
-    select('#node-description').textContent=node.description;
-    const connections=select('#node-connections');
-    connections.replaceChildren();
-    for (const item of paths) {
-      const active=item.from===id || item.to===id;
-      item.edge.setAttribute('opacity',active?'.93':'.24');
-      if (item.bead) item.bead.setAttribute('opacity',active?'.96':'.15');
-      if (active) {
-        const other=byId.get(item.from===id?item.to:item.from);
-        const button=document.createElement('button');
-        button.type='button';button.textContent=other.name;
-        button.addEventListener('click',()=>widgets.find(w=>w.id===other.id).group.focus());
-        connections.append(button);
-      }
-    }
-    for (const w of widgets) {
-      w.group.setAttribute('aria-pressed',String(w.id===id));
-      w.group.classList.toggle('selected',w.id===id);
-    }
-  }
-  updateNode('agent');
-  if (!animated) svg.pauseAnimations?.();
-})();
-(() => {
-  document.querySelector('.news button').onclick = () => document.querySelector('.news').hidden = true;
-  const nav = document.querySelector('#navigation');
-  nav.addEventListener('click', e => {
-    if (e.target.closest('a')) nav.querySelectorAll('details').forEach(d => d.open = false);
-  });
-  document.addEventListener('click', e => {
-    if (!nav.contains(e.target)) nav.querySelectorAll('details').forEach(d => d.open = false);
-  });
-  const choice = document.querySelector('#op-choice');
-  const show = () => document.querySelectorAll('.sector-list article').forEach((a,i) => a.hidden = i !== choice.selectedIndex);
-  choice.addEventListener('change',show);
-  show();
-  const steps = ['1 of 3 · Mandate. A finance manager authorizes preparation of a ₹25,000 instruction for one supplier.', '2 of 3 · Review. The agent matches the invoice and prepares a draft. A release request exceeds its permission and requires human review.', '3 of 3 · Evidence. The draft and request are recorded. Settlement stays unconfirmed until a matching provider record arrives.'];
-  let i = 0;
-  const next = document.querySelector('#tour-next');
-  function render() {
-    document.querySelector('#tour-step').textContent = steps[i];
-    next.textContent = i === 2 ? 'Replay walkthrough' : 'Next step →';
-  }
-  next.onclick = () => { i = (i+1)%steps.length; render(); };
-  document.querySelector('#tour-dialog').addEventListener('close', () => { i=0; render(); });
-  render();
-})();
+const proof = [
+  ['Working research prototype', 'Agent Identity Protocol', 'Signed delegation records connect an agent to the person or agent that granted authority. Reviewers can inspect the scope and verify the record offline.'],
+  ['Working research prototype', 'Sniffer Dog', 'An independent observer records supported Linux execution events. Linking those events to signed mandates is part of VANIAN’s ongoing research.'],
+  ['Under development', 'Payment orchestration', 'Provider integration, settlement confirmation and automated reconciliation are development objectives. The payment tour illustrates how the proposed review would work.']
+];
+let proofIndex = 0;
+function showProof(index) {
+  proofIndex = (index + proof.length) % proof.length;
+  const [state, title, copy] = proof[proofIndex];
+  find('#proof-state').textContent = state;
+  find('#proof-title').textContent = title;
+  find('#proof-copy').textContent = copy;
+  findAll('.proof-count i').forEach((item, i) => item.classList.toggle('active', i === proofIndex));
+}
+find('#proof-prev').addEventListener('click', () => showProof(proofIndex - 1));
+find('#proof-next').addEventListener('click', () => showProof(proofIndex + 1));
+showProof(0);
