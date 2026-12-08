@@ -176,23 +176,28 @@ fn d_exec_between_polls_changes_identity_but_the_event_is_unseen() {
 #[cfg(target_os = "linux")]
 #[test]
 fn e_open_socket_is_invisible_to_the_polling_observation() {
+    let before = ProcfsProbe::new("baseline")
+        .measure(std::process::id())
+        .unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
 
     let (mut signer, anchors) = collector();
-    let mut probe = ProcfsProbe::new("probe");
+    // The port text deliberately occurs in metadata unrelated to the observation.
+    let mut probe = ProcfsProbe::new(format!("probe-{port:x}"));
     let me = probe.measure(std::process::id()).unwrap();
     let o = probe.observation(me, ObservedEffect::ProcessPresent, None, now_ms());
     let b = probe.batch([2u8; 16], now_ms() - 10, now_ms(), vec![o]);
     let attested = signer.attest(b).unwrap();
     assert_eq!(verify_attested_batch(&attested, &anchors), Ok(()));
 
-    let json = serde_json::to_string(&attested).unwrap().to_lowercase();
-    assert!(
-        !json.contains("socket"),
-        "polling observation carries no socket facts"
-    );
-    assert!(!json.contains(&format!(":{port}")) && !json.contains(&format!("{port:x}")));
+    let [observation] = attested.batch.observations.as_slice() else {
+        panic!("expected one signed process observation");
+    };
+    assert_eq!(observation.observed, before);
+    assert_eq!(observation.effect, ObservedEffect::ProcessPresent);
+    assert_eq!(observation.mechanism, SourceMechanism::ProcfsPoll);
+    assert!(attested.batch.kernel_events.is_empty());
     drop(listener);
 }
 
