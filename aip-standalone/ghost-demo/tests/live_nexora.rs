@@ -53,37 +53,49 @@ const AGENT: &str = env!("CARGO_BIN_EXE_ghost-demo-agent");
 /// built here rather than assumed. Cargo has released the target lock by
 /// the time tests run, so the nested build is safe.
 fn verifier_path() -> std::path::PathBuf {
-    let exe = std::env::current_exe().expect("the test binary has a path");
-    let profile_dir = exe
-        .parent()
-        .and_then(|deps| deps.parent())
-        .expect("target/<profile>/deps/<test>");
-    let profile = profile_dir.file_name().unwrap().to_str().unwrap();
-    static BUILD: std::sync::Once = std::sync::Once::new();
-    BUILD.call_once(|| {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let out = std::process::Command::new(cargo)
-            .args([
-                "build",
-                "--locked",
-                "-p",
-                "aip-nexora",
-                "--bin",
-                "nexora-verify",
-                "--profile",
-                if profile == "debug" { "dev" } else { profile },
-            ])
-            .output()
-            .expect("cargo must be runnable to build the offline verifier");
-        assert!(
-            out.status.success(),
-            "could not build nexora-verify:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    });
-    let p = profile_dir.join("nexora-verify");
-    assert!(p.is_file(), "no offline verifier at {}", p.display());
-    p
+    static VERIFIER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    VERIFIER
+        .get_or_init(|| {
+            // Cargo exposes the final agent binary here, even with a separate build directory.
+            let profile = std::path::Path::new(AGENT)
+                .parent()
+                .and_then(|dir| dir.file_name())
+                .and_then(|p| p.to_str())
+                .expect("Cargo agent binary must have a profile directory");
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let out = std::process::Command::new(cargo)
+                .args([
+                    "build",
+                    "--locked",
+                    "--message-format=json-render-diagnostics",
+                    "-p",
+                    "aip-nexora",
+                    "--bin",
+                    "nexora-verify",
+                    "--profile",
+                    if profile == "debug" { "dev" } else { profile },
+                ])
+                .output()
+                .expect("cargo must be runnable to build the offline verifier");
+            assert!(
+                out.status.success(),
+                "could not build nexora-verify:\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout)
+                .expect("Cargo emits UTF-8 JSON")
+                .lines()
+                .map(|line| {
+                    serde_json::from_str::<serde_json::Value>(line).expect("Cargo artifact JSON")
+                })
+                .filter(|message| {
+                    message["reason"] == "compiler-artifact"
+                        && message["target"]["name"] == "nexora-verify"
+                })
+                .find_map(|message| message["executable"].as_str().map(std::path::PathBuf::from))
+                .expect("Cargo must report the verifier executable it built")
+        })
+        .clone()
 }
 
 /// Package a live run exactly as it happened. Nothing is substituted: the
