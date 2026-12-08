@@ -89,8 +89,12 @@ pub trait CollectorPort {
         agent_id: &str,
         decision_id: [u8; 16],
     ) -> Result<(), String>;
-    /// Drain every source and sign the next batch for `pid`.
+    /// Drain every source and sign the next batch for `pid`. Its coverage
+    /// ends at a cutoff captured before the sources were read (D6).
     fn drain(&mut self, pid: u32) -> Result<AttestedBatch, String>;
+    /// Drain every source and sign the next batch without reference to any
+    /// instance: the run's closing batches, after the agent has exited.
+    fn close(&mut self) -> Result<AttestedBatch, String>;
     /// TEST HOOK (the `blinded` scenario): account `events` lost events, as
     /// a full ring would. Degrades the observer; never upgrades anything.
     fn inject_loss(&mut self, events: u64) -> Result<(), String>;
@@ -209,7 +213,7 @@ impl CollectorPort for InProcessCollector {
     }
 
     fn epoch_start(&mut self, now: u64) -> Result<AttestedBatch, String> {
-        Ok(self.observer.epoch_start(now))
+        Ok(self.observer.epoch_start_live(now))
     }
 
     fn register_claim(
@@ -234,9 +238,12 @@ impl CollectorPort for InProcessCollector {
 
     fn drain(&mut self, pid: u32) -> Result<AttestedBatch, String> {
         self.observer
-            .observe_connections(pid, None)
-            .map(|(b, _)| b)
+            .observe_live(pid)
             .map_err(|e| format!("observe: {e:?}"))
+    }
+
+    fn close(&mut self) -> Result<AttestedBatch, String> {
+        Ok(self.observer.close_live())
     }
 
     fn inject_loss(&mut self, events: u64) -> Result<(), String> {

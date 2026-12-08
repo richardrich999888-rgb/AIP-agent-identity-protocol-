@@ -138,24 +138,32 @@ mod sys {
                 let Some(s) = self.perf.next_sample(timeout_ms)? else {
                     return Ok(None);
                 };
-                if s.tracepoint_id != self.id {
-                    continue;
-                }
-                let Some(fmt) = self.perf.format(self.id) else {
-                    continue;
-                };
-                match parse_sock_send_record(fmt, &s.raw, s.pid) {
-                    Ok(kind) => {
-                        return Ok(Some(ProcEvent {
-                            cgroup: crate::observed::CgroupSample::NotSampled,
-                            kind,
-                            cpu: s.cpu,
-                            timestamp_ns: s.timestamp_ns,
-                        }))
-                    }
-                    Err(_) => continue,
+                if let Some(ev) = self.decode(s) {
+                    return Ok(Some(ev));
                 }
             }
+        }
+
+        /// Every record committed to the rings now, decoded, without waiting;
+        /// out-of-scope records are skipped exactly as [`Self::next_event`]
+        /// skips them. See [`crate::perf::PerfTracepoints::drain_committed`].
+        pub fn drain_committed(&mut self) -> Vec<ProcEvent> {
+            let samples = self.perf.drain_committed();
+            samples.into_iter().filter_map(|s| self.decode(s)).collect()
+        }
+
+        fn decode(&self, s: crate::perf::RawSample) -> Option<ProcEvent> {
+            if s.tracepoint_id != self.id {
+                return None;
+            }
+            let fmt = self.perf.format(self.id)?;
+            let kind = parse_sock_send_record(fmt, &s.raw, s.pid).ok()?;
+            Some(ProcEvent {
+                cgroup: crate::observed::CgroupSample::NotSampled,
+                kind,
+                cpu: s.cpu,
+                timestamp_ns: s.timestamp_ns,
+            })
         }
     }
 }

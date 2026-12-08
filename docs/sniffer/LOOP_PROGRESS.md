@@ -36,7 +36,7 @@ Numbering continues from the moat loop (D1-D4).
   name and `create_dir` that refuses an existing directory. After the fix:
   m12 passed in every full-file run (see S1 notes). Product code was not
   involved; the sealed sets run one scenario at a time and are unaffected.
-- **D6 (observer, OPEN): a batch claims coverage past the point its
+- **D6 (observer, FIXED, see "D6 fix" below): a batch claims coverage past the point its
   sources were read.** In about 1 in 10 full runs of
   `aip-moat/tests/live_scenarios.rs` the LAST effect of a run is absent
   from the signed record while the collector signs health `Active` /
@@ -84,6 +84,58 @@ Numbering continues from the moat loop (D1-D4).
     claims carry this defect; MOAT_EVIDENCE.md must say so once fixed.
   - Instrumentation used for this diagnosis was temporary and is reverted;
     the failing records are kept in the session scratchpad, not committed.
+  - **D6 fix.** Root cause: the moat collector (ghost-demo `Observer`)
+    vouched for coverage up to the wall clock at the end of a sequential
+    drain whose sources were read earlier, and read rings with a
+    50 ms-quiet / 2 s-hard poll that can stop with samples still in a ring.
+    Changes:
+    1. `aip-observe` perf sources: `drain_committed()` on
+       `PerfTracepoints`, `SockStateTracer`, `ProcessTracer`,
+       `SockSendTracer`: one non-blocking snapshot of every ring, taken
+       after the cutoff, holds every sample stamped at or before it.
+    2. `ghost-demo` `Observer::{epoch_start_live, observe_live, close_live}`:
+       capture the clock anchor and a cutoff (anchor - 50 ms holdback, the
+       pilot probe's value) FIRST; settle-read as before (so a short-lived
+       exec child is still anchored); then the ring snapshot; then every
+       queue source (connector, fanotify, device tap) read without waiting
+       until empty, faulted if not empty within 65,536 reads or on error;
+       batch through `ProcfsProbe::batch_through[_with]`, which claims
+       coverage only through the cutoff and carries later records by stamp.
+    3. `ProcfsProbe::batch_through_with`: point-in-time observations (the
+       pidfd presence read, stamped after the cutoff) are published only in
+       a batch whose coverage reaches their stamp, carried unchanged
+       otherwise, and numbered in the same gap-free published sequence.
+    4. `aip-moat` run: two closing batches after the agent exits
+       (`CollectorPort::close`, wire op `close`, no pid), each after
+       2 x holdback, so the agent's last records, and queue records stamped
+       at read time, land in covered, signed history.
+    5. Found by the new record check (item below): `batch_through` itself
+       published kernel records stamped between a caller's `claimed_to_ms`
+       and the cutoff when the caller claimed less than the cutoff reaches
+       (the epoch batch ends 1 s before now): records dated up to ~0.9 s
+       after the batch's own coverage. The frontier is now lowered to the
+       instant `claimed_to_ms` names. This is the same API the pilot probe
+       (`aip-probe`) uses; there `to_ms` is read just before
+       `collect_batch` captures the cutoff, so the case arises only when
+       more than the 50 ms holdback passes between the two (e.g. a stalled
+       probe). Not observed there; the API no longer allows it. Regression:
+       `records_after_a_claimed_end_short_of_the_cutoff_are_carried_not_published`.
+    6. Found while fixing: `ProcessTracer::next_event` called
+       `perf.take_lost()` on an undecodable record, which RESET the ring's
+       lost counter and dropped any loss already reported. Now it counts
+       the record as lost (`PerfTracepoints::note_undecodable`). No
+       automated regression test: provoking an undecodable sched record
+       needs kernel fault injection; stated here rather than claimed.
+    The legacy `Observer` methods are unchanged and still used by
+    ghost-demo's own demos/tests; they keep the old limitation, which is
+    not used by any sealed moat run from run7 on.
+  - Regression tests: `aip-observe/tests/live_cutoff.rs`
+    `an_observation_stamped_after_the_cutoff_waits_for_coverage_that_reaches_it`,
+    `an_observation_inside_coverage_is_published_at_once_and_numbered_first`;
+    `aip-moat` `service::tests::a_close_request_reaches_the_collector_without_a_pid`;
+    every live moat run now asserts (`assert_batches_carry_only_covered_evidence`)
+    that no batch carries an observation or kernel record dated after its
+    claimed coverage, that batches tile, and that closing batches exist.
 
 ## Notes
 

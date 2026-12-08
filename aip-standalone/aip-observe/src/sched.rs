@@ -172,33 +172,46 @@ mod sys {
                 let Some(s) = self.perf.next_sample(timeout_ms)? else {
                     return Ok(None);
                 };
-                let decoded = if s.tracepoint_id == self.fork_id {
-                    self.perf
-                        .format(self.fork_id)
-                        .and_then(|f| parse_fork_record(f, &s.raw).ok())
-                } else if s.tracepoint_id == self.exec_id {
-                    self.perf
-                        .format(self.exec_id)
-                        .and_then(|f| parse_exec_record(f, &s.raw).ok())
-                } else {
+                if let Some(ev) = self.decode(s) {
+                    return Ok(Some(ev));
+                }
+            }
+        }
+
+        /// Every fork and exec committed to the rings now, decoded, without
+        /// waiting. See [`PerfTracepoints::drain_committed`].
+        pub fn drain_committed(&mut self) -> Vec<ProcEvent> {
+            let samples = self.perf.drain_committed();
+            samples.into_iter().filter_map(|s| self.decode(s)).collect()
+        }
+
+        fn decode(&mut self, s: crate::perf::RawSample) -> Option<ProcEvent> {
+            let decoded = if s.tracepoint_id == self.fork_id {
+                self.perf
+                    .format(self.fork_id)
+                    .and_then(|f| parse_fork_record(f, &s.raw).ok())
+            } else if s.tracepoint_id == self.exec_id {
+                self.perf
+                    .format(self.exec_id)
+                    .and_then(|f| parse_exec_record(f, &s.raw).ok())
+            } else {
+                None
+            };
+            match decoded {
+                Some(kind) => Some(ProcEvent {
+                    kind,
+                    cpu: s.cpu,
+                    timestamp_ns: s.timestamp_ns,
+                    cgroup: s.cgroup_id.map_or(CgroupSample::NotSampled, |cgroup_id| {
+                        CgroupSample::Sampled { cgroup_id }
+                    }),
+                }),
+                None => {
+                    // A record we cannot read is loss. (Before D6's fix this
+                    // called `take_lost()`, which RESET the counter and so
+                    // discarded every loss the ring had reported.)
+                    self.perf.note_undecodable();
                     None
-                };
-                match decoded {
-                    Some(kind) => {
-                        return Ok(Some(ProcEvent {
-                            kind,
-                            cpu: s.cpu,
-                            timestamp_ns: s.timestamp_ns,
-                            cgroup: s.cgroup_id.map_or(CgroupSample::NotSampled, |cgroup_id| {
-                                CgroupSample::Sampled { cgroup_id }
-                            }),
-                        }))
-                    }
-                    None => {
-                        // Count and continue; a record we cannot read is loss.
-                        self.perf.take_lost();
-                        continue;
-                    }
                 }
             }
         }

@@ -42,6 +42,12 @@ const MAX_MESSAGES: usize = 256;
 /// Events the blinded scenario declares lost: any non-zero count degrades
 /// the observer; this is a round, recognisable value.
 const INJECTED_LOSS: u64 = 1_000;
+/// Batches the run signs after the agent exits (D6): one to publish what the
+/// agent left in the sources, one more for queue records the first one read.
+pub const CLOSING_BATCHES: usize = 2;
+/// Wait before each closing batch: the collector's holdback plus a margin of
+/// the same size, so the cutoff lies after every record already delivered.
+pub const CLOSING_WAIT_NS: u64 = 2 * ghost_demo::LIVE_HOLDBACK_NS;
 
 /// What the tools do (passed to the agent) and how the observer is set up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -400,6 +406,16 @@ pub fn run(
     }
     drop(stdin);
     let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    // Closing batches (D6). Every batch ends at a cutoff taken before its
+    // sources were read, so the agent's last records (and any queue record
+    // stamped with its read time) are carried past the last in-run batch.
+    // The agent has exited; after one holdback every record it caused is
+    // stamped before the next cutoff and is published by the first closing
+    // batch, and a queue record that batch reads is published by the second.
+    for _ in 0..CLOSING_BATCHES {
+        std::thread::sleep(std::time::Duration::from_nanos(CLOSING_WAIT_NS));
+        batches.push(collector.close()?);
+    }
     let stderr = String::from_utf8_lossy(&output.stderr);
     let agent_stderr_tail: String = stderr
         .chars()

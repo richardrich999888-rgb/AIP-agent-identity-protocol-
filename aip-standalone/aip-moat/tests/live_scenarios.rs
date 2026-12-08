@@ -87,7 +87,48 @@ fn live_with(scenario: Scenario, trust: &Trust) -> Option<(RunRecord, PathBuf)> 
     let r = run(scenario, &agent(), &dir, trust).expect("live run");
     // Kept for diagnosis: a failing assertion names this directory.
     std::fs::write(dir.join("run.json"), serde_json::to_vec(&r).unwrap()).unwrap();
+    assert_batches_carry_only_covered_evidence(&r, &dir);
     Some((r, dir))
+}
+
+/// D6 regression, checked on every live run: no signed batch carries
+/// evidence dated after the interval it claims, the batches tile time with
+/// no gap, and the run ends with its closing batches. Before the fix a batch
+/// claimed coverage to the wall clock at the end of a drain that had read
+/// some sources early; the dual failure (evidence published under coverage
+/// that does not reach it) is what this pins.
+fn assert_batches_carry_only_covered_evidence(r: &RunRecord, dir: &std::path::Path) {
+    assert!(
+        r.batches.len() > aip_moat::run::CLOSING_BATCHES,
+        "{dir:?}: epoch + closing batches expected"
+    );
+    for w in r.batches.windows(2) {
+        assert_eq!(
+            w[1].batch.claimed_from_ms, w[0].batch.claimed_to_ms,
+            "{dir:?}: batches {} and {} do not tile",
+            w[0].sequence, w[1].sequence
+        );
+    }
+    for b in &r.batches {
+        let (from, to) = (b.batch.claimed_from_ms, b.batch.claimed_to_ms);
+        for o in &b.batch.observations {
+            assert!(
+                (from..=to).contains(&o.host_wall_clock_ms),
+                "{dir:?}: batch {} carries an observation at {} outside [{from}, {to}]",
+                b.sequence,
+                o.host_wall_clock_ms
+            );
+        }
+        let anchor = b.batch.clock_anchor.expect("live batches are anchored");
+        for e in &b.batch.kernel_events {
+            let at = anchor.wall_ms(e.kernel_timestamp_ns);
+            assert!(
+                at <= to,
+                "{dir:?}: batch {} carries a kernel record at {at} after its coverage {to}",
+                b.sequence
+            );
+        }
+    }
 }
 
 /// The anchors the two services published themselves.

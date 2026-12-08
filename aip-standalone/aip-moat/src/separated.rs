@@ -218,6 +218,10 @@ impl CollectorPort for ChildCollector {
         self.svc.call(&CollectorRequest::Drain { pid })
     }
 
+    fn close(&mut self) -> Result<AttestedBatch, String> {
+        self.svc.call(&CollectorRequest::Close)
+    }
+
     fn inject_loss(&mut self, events: u64) -> Result<(), String> {
         self.svc.call(&CollectorRequest::Loss { events })
     }

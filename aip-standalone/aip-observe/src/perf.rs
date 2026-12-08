@@ -594,6 +594,27 @@ mod sys {
             Ok(self.pending.pop_front())
         }
 
+        /// Every sample committed to the rings when this is called, in
+        /// kernel-time order, without waiting (defect D6).
+        ///
+        /// A perf sample is written into its CPU's ring in the context of the
+        /// tracepoint that produced it, so one snapshot of every ring's head
+        /// taken AFTER a cutoff was captured holds every sample stamped at or
+        /// before that cutoff, except one still being committed on another
+        /// CPU at that instant. The caller defers samples stamped after its
+        /// cutoff by stamp; a straggler that commits late is caught by the
+        /// probe's finalized-cutoff check and withdraws coverage (fail
+        /// closed). Bounded by the ring size: nothing here loops on arrivals.
+        pub fn drain_committed(&mut self) -> Vec<RawSample> {
+            self.drain_rings();
+            self.pending.drain(..).collect()
+        }
+
+        /// Count one record this reader could not decode as lost.
+        pub fn note_undecodable(&mut self) {
+            self.lost = self.lost.saturating_add(1);
+        }
+
         fn drain_rings(&mut self) {
             let mut lost = 0u64;
             let mut out = Vec::new();

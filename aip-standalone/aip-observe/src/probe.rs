@@ -175,6 +175,9 @@ pub struct ProcfsProbe {
     live_published_seq: u64,
     live_finalized_ns: Option<u64>,
     live_faults: Vec<SourceMechanism>,
+    /// Point-in-time observations stamped after the coverage their batch
+    /// could claim, carried to the first batch whose coverage reaches them.
+    live_pending_observations: Vec<ObservedExecution>,
     /// Sources the operator has wired to this probe and declares live. Added
     /// to every batch's `active_mechanisms` together with the mechanisms
     /// actually used in that batch.
@@ -288,6 +291,7 @@ impl ProcfsProbe {
             live_published_seq: 0,
             live_finalized_ns: None,
             live_faults: Vec::new(),
+            live_pending_observations: Vec::new(),
             declared_sources: Vec::new(),
             mechanism_integrity: Vec::new(),
             clock_anchor: None,
@@ -883,12 +887,46 @@ impl ProcfsProbe {
         claimed_to_ms: u64,
         cutoff_ns: Option<u64>,
     ) -> ObservationBatch {
-        let mut batch = self.batch(batch_id, claimed_from_ms, claimed_to_ms, vec![]);
+        self.batch_through_with(batch_id, claimed_from_ms, claimed_to_ms, cutoff_ns, vec![])
+    }
+
+    /// [`Self::batch_through`] carrying point-in-time `observations` (e.g. a
+    /// pidfd-anchored socket-table read). An observation is published only in
+    /// a batch whose signed coverage reaches its wall stamp; one stamped
+    /// after this batch's (cutoff-bounded) coverage is carried, unchanged, to
+    /// a later batch, as a kernel record stamped after the cutoff is. A batch
+    /// never carries evidence dated outside the interval it claims (D6).
+    /// Like kernel events, observations receive published sequence numbers
+    /// only now (observations first), so the collector's continuity check
+    /// sees one gap-free stream.
+    pub fn batch_through_with(
+        &mut self,
+        batch_id: [u8; 16],
+        claimed_from_ms: u64,
+        claimed_to_ms: u64,
+        cutoff_ns: Option<u64>,
+        observations: Vec<ObservedExecution>,
+    ) -> ObservationBatch {
+        let mut carried = std::mem::take(&mut self.live_pending_observations);
+        carried.extend(observations);
+        let mut batch = self.batch(batch_id, claimed_from_ms, claimed_to_ms, carried);
         let mut faults = std::mem::take(&mut self.live_faults);
         if let (Some(mut frontier), Some(anchor)) = (cutoff_ns, self.clock_anchor) {
             if frontier >= anchor.monotonic_ns {
                 faults.extend(batch.active_mechanisms.iter().copied());
                 frontier = anchor.monotonic_ns.saturating_sub(1_000_000);
+            }
+            // The caller may claim less than the cutoff reaches (an epoch
+            // batch ends a lead before now). Records are then finalized only
+            // through the instant `claimed_to_ms` names, so none is published
+            // dated after the claimed interval (found by D6's record check).
+            // For ts <= that instant, wall_ms(ts) <= claimed_to_ms: wall_ms
+            // floors the whole-ms distance back from the anchor.
+            if let Some(back_ms) = anchor.realtime_ms.checked_sub(claimed_to_ms) {
+                let claimed_ns = anchor
+                    .monotonic_ns
+                    .saturating_sub(back_ms.saturating_mul(1_000_000));
+                frontier = frontier.min(claimed_ns);
             }
             let both = batch
                 .active_mechanisms
@@ -991,8 +1029,15 @@ impl ProcfsProbe {
             // but make no positive coverage claim on that batch.
             faults.extend(batch.active_mechanisms.iter().copied());
         }
+        let claimed_to = batch.claimed_to_ms;
+        let (ready, later): (Vec<_>, Vec<_>) = std::mem::take(&mut batch.observations)
+            .into_iter()
+            .partition(|o| o.host_wall_clock_ms <= claimed_to);
+        batch.observations = ready;
+        self.live_pending_observations = later;
         if self.pending_kernel_bytes > MAX_LIVE_PENDING_BYTES
             || self.pending_kernel_events.len() > MAX_LIVE_PENDING_EVENTS
+            || self.live_pending_observations.len() > MAX_LIVE_PENDING_EVENTS
         {
             faults.extend(batch.active_mechanisms.iter().copied());
         }
@@ -1010,11 +1055,17 @@ impl ProcfsProbe {
             }
         }
         let first = self.live_published_seq + 1;
+        for observation in &mut batch.observations {
+            self.live_published_seq += 1;
+            observation.probe_monotonic_ns = self.live_published_seq;
+        }
         for event in &mut batch.kernel_events {
             self.live_published_seq += 1;
             event.probe_seq = self.live_published_seq;
         }
-        (batch.probe_seq_first, batch.probe_seq_last) = if batch.kernel_events.is_empty() {
+        (batch.probe_seq_first, batch.probe_seq_last) = if batch.kernel_events.is_empty()
+            && batch.observations.is_empty()
+        {
             (self.live_published_seq, self.live_published_seq)
         } else {
             (first, self.live_published_seq)

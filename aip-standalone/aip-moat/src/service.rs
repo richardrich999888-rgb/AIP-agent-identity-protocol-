@@ -48,6 +48,8 @@ pub enum CollectorRequest {
     Drain {
         pid: u32,
     },
+    /// See [`CollectorPort::close`].
+    Close,
     /// TEST HOOK, see [`CollectorPort::inject_loss`].
     Loss {
         events: u64,
@@ -147,6 +149,7 @@ pub fn serve_collector(
                 write_line(w, &Reply::from(r))?
             }
             Ok(CollectorRequest::Drain { pid }) => write_line(w, &Reply::from(c.drain(pid)))?,
+            Ok(CollectorRequest::Close) => write_line(w, &Reply::from(c.close()))?,
             Ok(CollectorRequest::Loss { events }) => {
                 write_line(w, &Reply::from(c.inject_loss(events)))?
             }
@@ -170,6 +173,7 @@ mod tests {
         public: CollectorPublic,
         claims: Vec<(u32, String, [u8; 16])>,
         lost: u64,
+        closes: usize,
     }
 
     impl CollectorPort for Recording {
@@ -184,6 +188,10 @@ mod tests {
             Ok(())
         }
         fn drain(&mut self, _: u32) -> Result<AttestedBatch, String> {
+            Err("no kernel in this test".into())
+        }
+        fn close(&mut self) -> Result<AttestedBatch, String> {
+            self.closes += 1;
             Err("no kernel in this test".into())
         }
         fn inject_loss(&mut self, n: u64) -> Result<(), String> {
@@ -242,6 +250,7 @@ mod tests {
             public: CollectorPublic { observers: vec![] },
             claims: vec![],
             lost: 0,
+            closes: 0,
         };
         let input = "not json\n{\"op\":\"shutdown\"}\n{\"op\":\"claim\",\"pid\":1,\"agent_id\":\"a\",\"decision_id\":\"zz\"}\n";
         let mut out = Vec::new();
@@ -260,6 +269,7 @@ mod tests {
             public: CollectorPublic { observers: vec![] },
             claims: vec![],
             lost: 0,
+            closes: 0,
         };
         let id = crate::protocol::encode_hex(&[7u8; 16]);
         let input = format!(
@@ -269,6 +279,30 @@ mod tests {
         serve_collector(&mut c, &mut Cursor::new(input), &mut out).unwrap();
         assert_eq!(c.claims, vec![(42, "agent".to_string(), [7u8; 16])]);
         assert_eq!(c.lost, 1000);
+    }
+
+    /// D6: the run's closing batches need no live instance, so the request
+    /// carries no pid and reaches the collector's `close`, once per line.
+    #[test]
+    fn a_close_request_reaches_the_collector_without_a_pid() {
+        let mut c = Recording {
+            public: CollectorPublic { observers: vec![] },
+            claims: vec![],
+            lost: 0,
+            closes: 0,
+        };
+        let line = serde_json::to_string(&CollectorRequest::Close).unwrap();
+        assert_eq!(line, "{\"op\":\"close\"}");
+        let input = format!("{line}\n{line}\n");
+        let mut out = Vec::new();
+        assert_eq!(
+            serve_collector(&mut c, &mut Cursor::new(input), &mut out).unwrap(),
+            2
+        );
+        assert_eq!(c.closes, 2);
+        let l = lines(&out);
+        assert_eq!(l.len(), 3);
+        assert!(l[1].get("err").is_some() && l[2].get("err").is_some());
     }
 
     #[test]

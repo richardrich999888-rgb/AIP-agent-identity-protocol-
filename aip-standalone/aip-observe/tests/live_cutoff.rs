@@ -342,3 +342,135 @@ fn empty_deferred_flushed_empty_published_ranges_keep_collector_continuity() {
     );
     assert_eq!(health.attested_coverage.unwrap().to_ms, next.claimed_to_ms);
 }
+
+/// D6 regression: a point-in-time observation (the pidfd-anchored presence
+/// read) is taken AFTER the cutoff. It must never ride in a batch whose
+/// signed coverage ends before its own stamp: it is carried, unchanged, to
+/// the first batch whose coverage reaches it, and sequence numbers stay one
+/// gap-free stream the collector accepts with verified continuity.
+#[test]
+fn an_observation_stamped_after_the_cutoff_waits_for_coverage_that_reaches_it() {
+    use aip_observe::{
+        CollectorSigner, ContinuityStatus, ObservedEffect, ObservedProcess, ObserverAttestor,
+        ObserverState,
+    };
+    let key = aip_crypto::generate_ed25519_keypair();
+    let mut signer =
+        CollectorSigner::new("cutoff-collector", 1, &key.private_key, &key.public_key).unwrap();
+    signer.register_probe("cutoff-test", &SourceMechanism::ALL);
+    let mut p = probe();
+    let process = ObservedProcess {
+        process: aip_types::ProcessInstance {
+            pid: 4242,
+            pid_start_time_ticks: 1,
+            boot_id: [1u8; 16],
+        },
+        exe_content_sha256: [2u8; 32],
+        exe_path: "/synthetic/agent".into(),
+        container: None,
+    };
+    // finish() anchors so that the cutoff maps to `close` on the wall clock:
+    // the first batch can claim coverage to 1000 ms at most.
+    exec(&mut p, false, 4242, 150_000_000);
+    let wall_after_cutoff = 1_010;
+    let presence = p.observation_with(
+        process,
+        ObservedEffect::ProcessPresent,
+        SourceMechanism::PidFdAnchored,
+        None,
+        wall_after_cutoff,
+    );
+    anchor(&mut p, 200_000_000, 1000);
+    let first = p.batch_through_with([1; 16], 900, 1000, Some(200_000_000), vec![presence]);
+    assert_eq!(first.claimed_to_ms, 1000);
+    assert!(
+        first.observations.is_empty(),
+        "an observation dated after the claimed interval was published in it"
+    );
+    assert_eq!(first.kernel_events.len(), 1);
+    assert_eq!((first.probe_seq_first, first.probe_seq_last), (1, 1));
+    assert!(!unknown(&first));
+    signer.attest(first.clone()).unwrap();
+
+    let second = finish(&mut p, 2, first.claimed_to_ms, 2000, 1_200_000_000);
+    assert_eq!(second.observations.len(), 1, "carried to covering batch");
+    let carried = &second.observations[0];
+    assert_eq!(carried.host_wall_clock_ms, wall_after_cutoff, "unchanged");
+    assert!(carried.host_wall_clock_ms <= second.claimed_to_ms);
+    assert!(carried.host_wall_clock_ms >= second.claimed_from_ms);
+    assert_eq!(carried.probe_monotonic_ns, 2, "next published number");
+    assert_eq!((second.probe_seq_first, second.probe_seq_last), (2, 2));
+    assert!(!unknown(&second));
+    signer.attest(second.clone()).unwrap();
+    let health = signer.health(2000).unwrap().health;
+    assert_eq!(health.state, ObserverState::Active);
+    assert_eq!(health.continuity, ContinuityStatus::Verified);
+}
+
+/// D6 regression: an observation within the batch's coverage is published
+/// in that batch, numbered before the kernel events of the same batch.
+#[test]
+fn an_observation_inside_coverage_is_published_at_once_and_numbered_first() {
+    use aip_observe::{ObservedEffect, ObservedProcess};
+    let mut p = probe();
+    let process = ObservedProcess {
+        process: aip_types::ProcessInstance {
+            pid: 4243,
+            pid_start_time_ticks: 1,
+            boot_id: [1u8; 16],
+        },
+        exe_content_sha256: [2u8; 32],
+        exe_path: "/synthetic/agent".into(),
+        container: None,
+    };
+    exec(&mut p, false, 4243, 150_000_000);
+    let presence = p.observation_with(
+        process,
+        ObservedEffect::ProcessPresent,
+        SourceMechanism::PidFdAnchored,
+        None,
+        990,
+    );
+    anchor(&mut p, 200_000_000, 1000);
+    let b = p.batch_through_with([1; 16], 900, 1000, Some(200_000_000), vec![presence]);
+    assert_eq!(b.observations.len(), 1);
+    assert_eq!(b.observations[0].probe_monotonic_ns, 1);
+    assert_eq!(b.kernel_events[0].probe_seq, 2);
+    assert_eq!((b.probe_seq_first, b.probe_seq_last), (1, 2));
+}
+
+/// D6 regression (found by the moat's record check): a caller claiming less
+/// than the cutoff reaches (the epoch batch ends a lead before now) must not
+/// publish records stamped between its claimed end and the cutoff. They are
+/// carried to the next batch, whose coverage reaches them.
+#[test]
+fn records_after_a_claimed_end_short_of_the_cutoff_are_carried_not_published() {
+    let mut p = probe();
+    // Anchor: monotonic 1_050_000_000 ns <-> wall 2050 ms. Cutoff 1.0 s
+    // (wall 2000 ms), but the caller claims only to 1000 ms (mono 0.0 s).
+    p.declare_clock_anchor(BootClockAnchor {
+        realtime_ms: 2050,
+        monotonic_ns: 1_050_000_000,
+        boottime_ns: 1_050_000_000,
+        clk_tck: 100,
+    });
+    exec(&mut p, false, 7001, 1_000_000); // wall 1001: after the claimed end
+    let b = p.batch_through([1; 16], 900, 1000, Some(1_000_000_000));
+    assert_eq!(b.claimed_to_ms, 1000);
+    assert!(b.kernel_events.is_empty(), "{:?}", b.kernel_events);
+    assert_eq!(p.pending_kernel_events().len(), 1);
+    assert!(!unknown(&b));
+    // Exactly at the claimed end is inside the inclusive interval.
+    let mut q = probe();
+    q.declare_clock_anchor(BootClockAnchor {
+        realtime_ms: 2050,
+        monotonic_ns: 1_050_000_000,
+        boottime_ns: 1_050_000_000,
+        clk_tck: 100,
+    });
+    exec(&mut q, false, 7002, 0); // wall 1000
+    let c = q.batch_through([1; 16], 900, 1000, Some(1_000_000_000));
+    assert_eq!(c.kernel_events.len(), 1);
+    let anchor = c.clock_anchor.unwrap();
+    assert!(anchor.wall_ms(c.kernel_events[0].kernel_timestamp_ns) <= c.claimed_to_ms);
+}

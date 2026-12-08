@@ -51,6 +51,14 @@ pub const HEALTH_MAX_AGE_MS: u64 = 60_000;
 /// How far before its `now` the epoch batch's claimed interval ends (and how
 /// long that interval is). See [`Observer::epoch_start`].
 pub const EPOCH_END_LEAD_MS: u64 = 1_000;
+/// How far before its clock anchor a live batch's cutoff sits: the pilot
+/// probe's holdback (`aip_observe::DEFAULT_MATCH_WINDOW_NS`), so a record
+/// still being delivered when the cutoff is taken is finalized in a later
+/// batch rather than published late behind it.
+pub const LIVE_HOLDBACK_NS: u64 = aip_observe::DEFAULT_MATCH_WINDOW_NS;
+/// Reads per queue source per live drain before the source is faulted. A
+/// bound, so a host-wide queue that never empties cannot hold a batch open.
+pub const MAX_QUEUE_EVENTS_PER_DRAIN: u32 = 65_536;
 pub const OBSERVER_ID: &str = "demo-collector";
 /// Images the exec scenarios run and authorize. Hashed by content.
 pub const SLEEP_BIN: &str = "/bin/sleep";
@@ -843,6 +851,234 @@ impl Observer {
 
     pub fn health(&self, at: u64) -> SignedSensorHealth {
         self.signer.health(at).unwrap()
+    }
+
+    // ─── Live batching through one common cutoff (defect D6) ───
+    //
+    // The legacy methods above read every source with a quiet/hard deadline
+    // and then claim coverage up to the wall clock at the END of the drain:
+    // a sample that was already in a ring but not yet read sat inside signed
+    // `Active` coverage while absent from it. The methods below capture one
+    // monotonic cutoff FIRST, read every perf ring through one committed
+    // snapshot taken after it, read each queue source until it is empty, and
+    // claim coverage only through the cutoff (`ProcfsProbe::batch_through`).
+    // Records stamped after the cutoff are carried, by stamp, to the next
+    // batch. They must not be mixed with the legacy methods on one observer.
+
+    /// Capture the cutoff, then move everything the sources hold into the
+    /// probe. Returns the cutoff on `CLOCK_MONOTONIC`, or `None` when the
+    /// clocks could not be read (the batch then claims no coverage).
+    fn drain_through_cutoff(&mut self) -> Option<u64> {
+        let anchor = boot_clock_anchor().ok();
+        if let Some(a) = anchor {
+            self.probe.declare_clock_anchor(a);
+        }
+        // Rationale: the same holdback the pilot probe uses, so ordinary
+        // asynchronous delivery settles before a record's slot is finalized.
+        let cutoff = anchor.map(|a| a.monotonic_ns.saturating_sub(LIVE_HOLDBACK_NS));
+        // Settle: read the sources as records arrive, until quiet (the legacy
+        // drain). It does not decide coverage, which the cutoff above already
+        // fixed; it ingests an exec while its child is usually still alive,
+        // so the probe can anchor the child (a short-lived child measured a
+        // drain later is gone, and its fork stays unpaired).
+        self.drain_kernel_events();
+        // Completeness: the settle loop stops at a hard deadline whatever is
+        // still arriving. One committed snapshot of every ring, taken now
+        // (after the cutoff), holds every sample stamped at or before it.
+        if let Some(t) = self.tracer.as_mut() {
+            let events = t.drain_committed();
+            let lost = t.take_lost();
+            for ev in events {
+                self.probe.ingest_socket_event(ev);
+            }
+            if lost > 0 {
+                self.probe.record_lost_events(lost);
+            }
+        }
+        if let Some(t) = self.process_tracer.as_mut() {
+            let events = t.drain_committed();
+            let lost = t.take_lost();
+            for ev in events {
+                self.probe.ingest_sched_event(ev);
+            }
+            if lost > 0 {
+                self.probe.record_lost_events(lost);
+            }
+        }
+        if let Some(t) = self.send_tracer.as_mut() {
+            let events = t.drain_committed();
+            let lost = t.take_lost();
+            for ev in events {
+                self.probe.ingest_send_event(ev);
+            }
+            if lost > 0 {
+                self.probe.record_lost_events(lost);
+            }
+        }
+        self.drain_queue_sources();
+        cutoff
+    }
+
+    /// Read each queue source (device tap, process connector, fanotify)
+    /// without waiting until it reports empty. Everything the kernel queued
+    /// before the cutoff is in the queue by then. A source that does not
+    /// empty within [`MAX_QUEUE_EVENTS_PER_DRAIN`] reads, fails to read, or
+    /// overflows the probe's pending capacity is faulted: its coverage on
+    /// this batch is withdrawn, never claimed.
+    fn drain_queue_sources(&mut self) {
+        if let Some(tap) = self.wire_tap.as_mut() {
+            let mut faulted = true;
+            for _ in 0..MAX_QUEUE_EVENTS_PER_DRAIN {
+                if !self.probe.live_event_capacity_available() {
+                    break;
+                }
+                match tap.next_event(0) {
+                    Ok(Some(ev)) => {
+                        self.probe.ingest_wire_event(ev);
+                    }
+                    Ok(None) => {
+                        faulted = false;
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
+            let lost = tap.take_lost();
+            if lost > 0 {
+                self.probe.record_lost_events(lost);
+            }
+            if faulted {
+                self.probe
+                    .record_source_fault(SourceMechanism::WireTapAfPacket);
+            }
+        }
+        if let Some(c) = self.connector.as_ref() {
+            let mut faulted = true;
+            for _ in 0..MAX_QUEUE_EVENTS_PER_DRAIN {
+                if !self.probe.live_event_capacity_available() {
+                    break;
+                }
+                match c.next_event(0) {
+                    Ok(Some(ev)) => {
+                        self.probe.ingest_kernel_event(ev);
+                    }
+                    Ok(None) => {
+                        faulted = false;
+                        break;
+                    }
+                    // ENOBUFS or a failed socket: events may be missing.
+                    Err(_) => {
+                        self.probe.record_lost_events(1);
+                        break;
+                    }
+                }
+            }
+            if faulted {
+                self.probe.record_source_fault(SourceMechanism::ProcConnector);
+            }
+        }
+        if let Some(watch) = self.fanotify.as_mut() {
+            let mut faulted = true;
+            for _ in 0..MAX_QUEUE_EVENTS_PER_DRAIN {
+                if !self.probe.live_event_capacity_available() {
+                    break;
+                }
+                match watch.next_event(0) {
+                    Ok(Some(obs)) => {
+                        self.probe.ingest_file_event(obs);
+                    }
+                    Ok(None) => {
+                        faulted = false;
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
+            let lost = watch.take_lost();
+            if lost > 0 {
+                self.probe.record_lost_events(lost);
+            }
+            if faulted {
+                self.probe.record_source_fault(SourceMechanism::Fanotify);
+            }
+        }
+    }
+
+    fn attest_live(&mut self, batch: aip_observe::ObservationBatch) -> AttestedBatch {
+        self.last_claimed_to_ms = Some(batch.claimed_to_ms);
+        self.signer.attest(batch).unwrap()
+    }
+
+    /// Live counterpart of [`Self::epoch_start`]: the empty chain-opening
+    /// batch claiming at most `[now - 2 * EPOCH_END_LEAD_MS, now -
+    /// EPOCH_END_LEAD_MS]`, closed no later than the cutoff.
+    pub fn epoch_start_live(&mut self, now: u64) -> AttestedBatch {
+        let cutoff = self.drain_through_cutoff();
+        let id = self.batch_id();
+        let to = now - EPOCH_END_LEAD_MS;
+        let batch = self
+            .probe
+            .batch_through(id, to - EPOCH_END_LEAD_MS, to, cutoff);
+        self.attest_live(batch)
+    }
+
+    /// Live counterpart of [`Self::observe_connections`] with no host claim:
+    /// one batch for `pid` whose coverage ends at the cutoff, carrying the
+    /// pidfd-anchored presence of the instance and its established TCP
+    /// connections as point-in-time observations.
+    pub fn observe_live(&mut self, pid: u32) -> Result<AttestedBatch, ProbeError> {
+        let from = self.next_claimed_from_ms();
+        let cutoff = self.drain_through_cutoff();
+        let (process, effects, _malformed) = self.probe.observe_sockets(pid)?;
+        let wall = now_ms();
+        let mut obs = vec![self.probe.observation_with(
+            process.clone(),
+            ObservedEffect::ProcessPresent,
+            SourceMechanism::PidFdAnchored,
+            None,
+            wall,
+        )];
+        for e in effects {
+            if matches!(
+                e,
+                ObservedEffect::SocketObserved {
+                    protocol: SocketProtocol::Tcp | SocketProtocol::Tcp6,
+                    state: TCP_ESTABLISHED,
+                    ..
+                }
+            ) {
+                obs.push(self.probe.observation_with(
+                    process.clone(),
+                    e,
+                    SourceMechanism::ProcNetTable,
+                    None,
+                    wall,
+                ));
+            }
+        }
+        let to = now_ms().max(from + 1);
+        let id = self.batch_id();
+        let batch = self.probe.batch_through_with(id, from, to, cutoff, obs);
+        Ok(self.attest_live(batch))
+    }
+
+    /// A batch that needs no live instance: drain through a fresh cutoff and
+    /// publish what the sources hold up to it. A run calls this after the
+    /// agent has exited, so records the agent's last action left in the
+    /// sources (or that were carried past an earlier cutoff) land in signed,
+    /// covered history instead of being dropped with the run.
+    pub fn close_live(&mut self) -> AttestedBatch {
+        let from = self.next_claimed_from_ms();
+        let cutoff = self.drain_through_cutoff();
+        let to = now_ms().max(from + 1);
+        let id = self.batch_id();
+        let batch = self.probe.batch_through(id, from, to, cutoff);
+        self.attest_live(batch)
+    }
+
+    /// Records the probe holds that no batch has published yet.
+    pub fn unpublished_events(&self) -> usize {
+        self.probe.pending_kernel_events().len()
     }
 }
 
