@@ -47,6 +47,10 @@ use aip_types::{CapabilityScope, CoverageWindow, ExecutionBinding, KeyPair, Prov
 pub const TTL_MS: u64 = 60_000;
 const MAX_TTL_MS: u64 = 3_600_000;
 pub const HEALTH_MAX_AGE_MS: u64 = 60_000;
+
+/// How far before its `now` the epoch batch's claimed interval ends (and how
+/// long that interval is). See [`Observer::epoch_start`].
+pub const EPOCH_END_LEAD_MS: u64 = 1_000;
 pub const OBSERVER_ID: &str = "demo-collector";
 /// Images the exec scenarios run and authorize. Hashed by content.
 pub const SLEEP_BIN: &str = "/bin/sleep";
@@ -250,6 +254,12 @@ impl Authority {
     /// Collect the Stage 1 binding of `pid` naming this agent. A self-report
     /// in production terms (the party under scrutiny hands it to the decision
     /// point); the observer measures the same facts independently.
+    /// Start (Unix ms) of the decision point's coverage ledger: no coverage
+    /// statement can vouch for an instant before it.
+    pub fn ledger_since_ms(&self) -> Option<u64> {
+        self.dp.coverage_ledger_since()
+    }
+
     pub fn binding_for(&self, pid: u32) -> ExecutionBinding {
         collect_binding_for_pid(&self.agent_id, pid).expect("collect binding")
     }
@@ -298,6 +308,12 @@ pub struct Observer {
     /// this observer has one (`FAN_CLOSE_WRITE`, `FAN_REPORT_PIDFD`).
     fanotify: Option<FanotifyWatch>,
     next_batch: u8,
+    /// End of the interval the last batch claimed. With a kernel-pushed
+    /// source attached, the next batch claims from here: the source kept
+    /// collecting (loss accounted) between drains, and the events it carries
+    /// were stamped in that gap (defect D3). Without one, a batch claims only
+    /// the instant it was polled.
+    last_claimed_to_ms: Option<u64>,
 }
 
 /// Directory the file scenarios write into: under the temp directory, on
@@ -461,6 +477,7 @@ impl Observer {
             send_tracer,
             fanotify,
             next_batch: 1,
+            last_claimed_to_ms: None,
         }
     }
 
@@ -650,14 +667,37 @@ impl Observer {
         id
     }
 
-    /// An empty batch that opens the chain. Coverage begins with the batch
-    /// after it (Skill 6 epoch semantics).
+    /// An empty batch that opens the chain, claiming
+    /// `[now - 2 * EPOCH_END_LEAD_MS, now - EPOCH_END_LEAD_MS]`. Coverage
+    /// begins with the batch after it (Skill 6 epoch semantics); with a
+    /// pushed source that batch claims from this one's end.
     pub fn epoch_start(&mut self, now: u64) -> AttestedBatch {
         self.drain_kernel_events();
         let id = self.batch_id();
+        let to = now - EPOCH_END_LEAD_MS;
+        self.last_claimed_to_ms = Some(to);
         self.signer
-            .attest(self.probe.batch(id, now - 2_000, now - 1_000, vec![]))
+            .attest(self.probe.batch(id, to - EPOCH_END_LEAD_MS, to, vec![]))
             .unwrap()
+    }
+
+    /// Whether any kernel-pushed source is attached, i.e. whether this
+    /// observer collected continuously between two drains.
+    fn has_pushed_source(&self) -> bool {
+        self.tracer.is_some()
+            || self.process_tracer.is_some()
+            || self.wire_tap.is_some()
+            || self.send_tracer.is_some()
+            || self.fanotify.is_some()
+    }
+
+    /// Start of the next batch's claimed interval: contiguous with the last
+    /// batch when a pushed source covered the gap, otherwise now.
+    fn next_claimed_from_ms(&self) -> u64 {
+        match self.last_claimed_to_ms {
+            Some(to) if self.has_pushed_source() => to,
+            _ => now_ms(),
+        }
     }
 
     /// Read the socket table for `pid` under a pidfd anchor and attest every
@@ -668,7 +708,7 @@ impl Observer {
         pid: u32,
         decision: Option<&DecisionClaim>,
     ) -> Result<(AttestedBatch, usize), ProbeError> {
-        let from = now_ms();
+        let from = self.next_claimed_from_ms();
         // The host-side claim for this pid is registered with the probe so
         // kernel events about the pid carry it too — as a claim, nothing
         // more — but only events the kernel stamped at or after the
@@ -718,6 +758,7 @@ impl Observer {
         }
         let to = now_ms().max(from + 1);
         let id = self.batch_id();
+        self.last_claimed_to_ms = Some(to);
         let b = self
             .signer
             .attest(self.probe.batch(id, from, to, obs))

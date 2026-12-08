@@ -23,7 +23,7 @@ use aip_reconcile::{
     ReconciliationResult,
 };
 use aip_types::CoverageWindow;
-use ghost_demo::{now_ms, Authority, Observer, HEALTH_MAX_AGE_MS};
+use ghost_demo::{now_ms, Authority, Observer, EPOCH_END_LEAD_MS, HEALTH_MAX_AGE_MS};
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::{
@@ -172,6 +172,15 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
 
     let authority = Authority::new();
     let mut observer = Observer::with_tracer_no_tap()?;
+    // Batches tile time from the epoch batch's end (D3), so coverage begins
+    // there; the decision point can only vouch for instants its ledger saw.
+    let since = authority
+        .ledger_since_ms()
+        .ok_or("decision point has no coverage ledger")?;
+    std::thread::sleep(std::time::Duration::from_millis(epoch_wait_ms(
+        now_ms(),
+        since,
+    )));
     let mut batches = vec![observer.epoch_start(now_ms())];
 
     std::fs::create_dir_all(workdir).map_err(|e| e.to_string())?;
@@ -442,6 +451,12 @@ fn context_for(
     )
 }
 
+/// Milliseconds to wait at `now` so that an epoch batch opened afterwards
+/// ends no earlier than the ledger start `since`, i.e. `now' - lead >= since`.
+fn epoch_wait_ms(now: u64, since: u64) -> u64 {
+    since.saturating_add(EPOCH_END_LEAD_MS).saturating_sub(now)
+}
+
 fn endpoint_v4(e: &aip_observe::SocketEndpoint) -> Option<SocketAddrV4> {
     if e.is_v6 {
         return None;
@@ -509,4 +524,27 @@ pub fn verdict_labels(record: &RunRecord) -> (Labelled, Labelled) {
         .map(|v| (v.remote.to_string(), v.reconciliation.result))
         .collect();
     (e, o)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn epoch_waits_until_its_end_reaches_the_ledger() {
+        // Ledger opened at 10_000; at 10_200 the epoch would end at 9_200.
+        assert_eq!(epoch_wait_ms(10_200, 10_000), 800);
+        assert_eq!(10_200 + 800 - EPOCH_END_LEAD_MS, 10_000);
+    }
+
+    #[test]
+    fn no_wait_once_the_ledger_is_old_enough() {
+        assert_eq!(epoch_wait_ms(11_000, 10_000), 0);
+        assert_eq!(epoch_wait_ms(50_000, 10_000), 0);
+    }
+
+    #[test]
+    fn a_ledger_at_the_end_of_time_saturates_instead_of_wrapping() {
+        assert_eq!(epoch_wait_ms(0, u64::MAX), u64::MAX);
+    }
 }

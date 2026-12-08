@@ -1513,8 +1513,9 @@ pub fn reconcile_observation(
 /// kernel-derived action of this observation actually match the decision it
 /// claims?
 ///
-/// Why this exists: the probe attaches the agent's *current* claim to every
-/// kernel event it ingests for that process. A tool that opens an extra,
+/// Why this exists: the probe attaches to every kernel event of the agent's
+/// process the claim that was valid when the kernel emitted it (attribution
+/// by kernel time, `aip_observe::ClaimTimeline`). A tool that opens an extra,
 /// unmediated connection while an authorized call is in flight therefore
 /// produces an event that names the authorized decision. Without the
 /// expectation's contents, [`reconcile_observation`] can only defer to that
@@ -1567,7 +1568,8 @@ fn reconcile_observation_inner(
     draft.replay_detected = obs.replay_detected;
 
     // Locate the target.
-    let (batch, claimed_agent, claimed_decision, has_instance, target_ref) = match target {
+    let (batch, claimed_agent, claimed_decision, has_instance, target_ref, event_ns) = match target
+    {
         ObservationTarget::Observation {
             batch_sequence,
             index,
@@ -1587,6 +1589,7 @@ fn reconcile_observation_inner(
                     batch_sequence,
                     index,
                 },
+                None,
             )
         }
         ObservationTarget::KernelEvent {
@@ -1608,6 +1611,7 @@ fn reconcile_observation_inner(
                     batch_sequence,
                     index,
                 },
+                Some(e.kernel_timestamp_ns),
             )
         }
     };
@@ -1655,6 +1659,16 @@ fn reconcile_observation_inner(
     };
     if obs.health.probe_policy == ProbePolicy::Open {
         return draft.cannot_prove(ReasonCode::ProvenanceUnverifiedOpenPolicy);
+    }
+
+    // A kernel event is judged at its own kernel time, never at its batch's
+    // claimed interval alone: a batch can carry an event the kernel stamped
+    // before (or after) the interval it claims, and a statement about that
+    // interval says nothing about such an event (defect D3).
+    if let Some(ns) = event_ns {
+        if let Some(reason) = event_outside_interval(batch, ns, &window, ctx.window_tolerance_ms) {
+            return draft.cannot_prove(reason);
+        }
     }
 
     // Expected-side completeness must be attested, not assumed.
@@ -1706,6 +1720,26 @@ fn reconcile_observation_inner(
             ReasonCode::NoExpectationAttested,
         ),
     }
+}
+
+/// Why a kernel event cannot be judged against its batch's interval, if it
+/// cannot. The event's `CLOCK_MONOTONIC` stamp is placed on the wall clock
+/// through the batch's own clock anchor (millisecond resolution, truncating)
+/// and must lie within `[from - tolerance, to + tolerance]`. Without an
+/// anchor the event has no wall-clock position at all.
+fn event_outside_interval(
+    batch: &AttestedBatch,
+    event_ns: u64,
+    window: &CoverageWindow,
+    tolerance_ms: u64,
+) -> Option<ReasonCode> {
+    let Some(anchor) = batch.batch.clock_anchor else {
+        return Some(ReasonCode::KernelTimeUnanchored);
+    };
+    let at = anchor.wall_ms(event_ns);
+    let inside = at >= window.from_ms.saturating_sub(tolerance_ms)
+        && at <= window.to_ms.saturating_add(tolerance_ms);
+    (!inside).then_some(ReasonCode::EventOutsideBatchInterval)
 }
 
 /// Outcome of comparing one observation's kernel-derived action with the

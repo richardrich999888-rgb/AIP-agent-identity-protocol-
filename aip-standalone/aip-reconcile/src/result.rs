@@ -277,6 +277,11 @@ pub enum ReasonCode {
     /// the coverage statement lists, so an unsupplied one could explain the
     /// observation.
     ExpectedSetNotSupplied = 0x64,
+    /// A kernel-event target's kernel time, placed on the wall clock through
+    /// its batch's clock anchor, lies outside the interval that batch claims.
+    /// Coverage and completeness statements about that interval say nothing
+    /// about the event, so it is not judged against them (defect D3).
+    EventOutsideBatchInterval = 0x65,
 }
 
 impl ReasonCode {

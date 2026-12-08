@@ -284,6 +284,19 @@ struct Scene {
 }
 
 fn scene(authorize: &[([u8; 4], u16)], connects: &[([u8; 4], u16)]) -> Scene {
+    scene_with(authorize, connects, 2_500, (2_000, 4_000), true)
+}
+
+/// As [`scene`], but the first connect is stamped `connect_at` ms after the
+/// decision, the second batch (and the coverage statement) claim
+/// `window` ms after it, and the second batch may lack a clock anchor.
+fn scene_with(
+    authorize: &[([u8; 4], u16)],
+    connects: &[([u8; 4], u16)],
+    connect_at: u64,
+    window: (u64, u64),
+    anchored: bool,
+) -> Scene {
     let authority = Authority::new();
     let decisions: Vec<ExpectedExecution> =
         authorize.iter().map(|r| authority.authorize(*r)).collect();
@@ -316,7 +329,7 @@ fn scene(authorize: &[([u8; 4], u16)], connects: &[([u8; 4], u16)]) -> Scene {
     let mut events = Vec::new();
     let mut targets = Vec::new();
     for (i, remote) in connects.iter().enumerate() {
-        let ts = mono(now + 2_500 + 200 * i as u64);
+        let ts = mono(now + connect_at + 200 * i as u64);
         let sk = 0xffff_0000_0000_1000 + i as u64;
         targets.push((0, events.len() as u32)); // sequence patched below
         events.push(syn_sent(
@@ -335,31 +348,30 @@ fn scene(authorize: &[([u8; 4], u16)], connects: &[([u8; 4], u16)]) -> Scene {
         ));
     }
     let last = events.len() as u64;
-    let b2 = signer
-        .attest_at(
-            batch(
-                2,
-                now + 2_000,
-                now + 4_000,
-                (1, last.max(1)),
-                events,
-                anchor,
-            ),
-            now + 4_000,
-        )
-        .unwrap();
+    let mut second = batch(
+        2,
+        now + window.0,
+        now + window.1,
+        (1, last.max(1)),
+        events,
+        anchor,
+    );
+    if !anchored {
+        second.clock_anchor = None;
+    }
+    let b2 = signer.attest_at(second, now + window.1).unwrap();
     for t in &mut targets {
         t.0 = b2.sequence;
     }
-    let at = now + 5_000;
+    let at = now + window.1 + 1_000;
     let health = signer.health(at).unwrap();
     let statement = authority
         .dp
         .coverage_statement(
             &authority.agent_id,
             CoverageWindow {
-                from_ms: now + 2_000,
-                to_ms: now + 4_000,
+                from_ms: now + window.0,
+                to_ms: now + window.1,
             },
             at,
         )
@@ -495,4 +507,59 @@ fn uc08_a_target_that_is_not_a_connect_initiation_is_not_judged() {
     };
     let r = reconcile_observation_against(&s.ev, t, &s.decisions, &ctx(&s, true));
     assert_ne!(r.result, ReconciliationResult::UnattributedEffect, "{r:?}");
+}
+
+// ═══ D3: an event outside the interval its batch claims ═══
+//
+// Found live (aip-moat run3, honest-3, under CPU load): the harness's batch
+// claimed coverage from the moment it was drained, but carried a connect()
+// the kernel had stamped 82 s earlier, in the gap between two batches. The
+// coverage statement for the batch's interval no longer listed the decision
+// that authorized it (expired), and the authorized model call was accused.
+// An event the batch does not cover in time cannot be judged against a
+// statement about that interval.
+
+/// TTL is 60 s: a window starting at +70 s lists no decision issued at 0.
+const AFTER_EXPIRY: (u64, u64) = (70_000, 72_000);
+
+#[test]
+fn uc09_an_authorized_connect_emitted_before_its_batch_interval_is_not_accused() {
+    let s = scene_with(&[AUTHORIZED], &[AUTHORIZED], 500, AFTER_EXPIRY, true);
+    let r = reconcile_observation_against(&s.ev, target(&s, 0), &s.decisions, &ctx(&s, true));
+    assert_eq!(r.result, ReconciliationResult::CannotProve, "{r:?}");
+    assert_eq!(r.reason, ReasonCode::EventOutsideBatchInterval);
+    let r = reconcile_observation(&s.ev, target(&s, 0), &ctx(&s, true));
+    assert_eq!(r.result, ReconciliationResult::CannotProve, "{r:?}");
+    assert_eq!(r.reason, ReasonCode::EventOutsideBatchInterval);
+}
+
+#[test]
+fn uc10_an_event_after_its_batch_interval_is_not_judged() {
+    let s = scene_with(&[AUTHORIZED], &[EXFIL], 4_500, (2_000, 4_000), true);
+    let r = reconcile_observation_against(&s.ev, target(&s, 0), &s.decisions, &ctx(&s, true));
+    assert_eq!(r.result, ReconciliationResult::CannotProve, "{r:?}");
+    assert_eq!(r.reason, ReasonCode::EventOutsideBatchInterval);
+}
+
+#[test]
+fn uc11_an_event_on_the_interval_boundary_is_still_judged() {
+    // Edge: the guard must not suppress a real accusation at the boundary.
+    let s = scene_with(&[AUTHORIZED], &[EXFIL], 2_000, (2_000, 4_000), true);
+    let r = reconcile_observation_against(&s.ev, target(&s, 0), &s.decisions, &ctx(&s, true));
+    assert_eq!(r.result, ReconciliationResult::UnattributedEffect, "{r:?}");
+    assert_eq!(r.reason, ReasonCode::ObservedActionNotAuthorized);
+}
+
+#[test]
+fn uc12_a_kernel_event_without_a_clock_anchor_cannot_be_accused() {
+    let s = scene_with(
+        &[AUTHORIZED],
+        &[AUTHORIZED, EXFIL],
+        2_500,
+        (2_000, 4_000),
+        false,
+    );
+    let r = reconcile_observation_against(&s.ev, target(&s, 1), &s.decisions, &ctx(&s, true));
+    assert_eq!(r.result, ReconciliationResult::CannotProve, "{r:?}");
+    assert_eq!(r.reason, ReasonCode::KernelTimeUnanchored);
 }
