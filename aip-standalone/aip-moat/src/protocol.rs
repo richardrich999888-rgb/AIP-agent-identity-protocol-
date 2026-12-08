@@ -321,7 +321,7 @@ mod tests {
             }
         );
         let w = parse_agent_line(
-            r#"{"type":"authorize","request_id":5,"tool":"archive_summary","action":"fs.write","path":"/srv/a/summary.txt"}"#,
+            r#"{"type":"authorize","request_id":5,"tool":"store_report","action":"fs.write","path":"/srv/a/summary.txt"}"#,
         )
         .unwrap();
         assert!(matches!(

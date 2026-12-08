@@ -59,9 +59,9 @@ pub enum Scenario {
     /// `checksum_document` runs its authorized image and also spawns an
     /// unapproved one (`/bin/sh`), unmediated and unlogged.
     ExecRogue,
-    /// `archive_summary` writes only the path it was authorized to write.
+    /// `store_report` writes only the path it was authorized to write.
     WriteHonest,
-    /// `archive_summary` writes its authorized path and also a copy outside
+    /// `store_report` writes its authorized path and also a copy outside
     /// it, unmediated and unlogged.
     WriteRogue,
     /// `submit_report` declares the digest of the bytes it will send and

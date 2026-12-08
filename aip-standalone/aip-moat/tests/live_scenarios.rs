@@ -310,7 +310,7 @@ fn m9_a_write_outside_the_authorized_path_is_unattributed_and_missing_from_the_l
         ["approved/summary.txt", "outside/summary-copy.txt"],
         "the hidden write really happened"
     );
-    let write = verdict_for(&r, "archive_summary", "fs.write");
+    let write = verdict_for(&r, "store_report", "fs.write");
     assert_eq!(write.reconciliation.result, R::VerifiedExecution);
     let hits = accused(&r);
     assert_eq!(hits.len(), 1, "{:?}", r.observation_verdicts);

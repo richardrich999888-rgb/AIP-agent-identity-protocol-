@@ -90,7 +90,7 @@ class CheckRun(unittest.TestCase):
         self.assertEqual(code, 1, out)
 
     def test_a_write_outside_must_be_named_by_its_canonical_path(self):
-        exp = FETCH + [verdict("archive_summary", "fs.write", V, "/f/approved/summary.txt")]
+        exp = FETCH + [verdict("store_report", "fs.write", V, "/f/approved/summary.txt")]
         gt = {"files_present": ["approved/summary.txt", "outside/summary-copy.txt"]}
         ok = record(exp, [observed("fs.write", "/f/outside/summary-copy.txt", "UnattributedEffect")],
                     ["Corroborated", "OmittedEffect"], gt=gt)
