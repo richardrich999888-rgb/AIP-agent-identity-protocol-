@@ -1,0 +1,1 @@
+VERIFIED: 5 expectation verdict(s) and 5 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run7-qwen7b-plain/exec-honest-3

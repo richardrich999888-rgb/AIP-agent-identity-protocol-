@@ -1,0 +1,14 @@
+date_utc=2026-12-08T12:50:29Z
+git_head=4abd1de4e1aec0c7bc2150fb81cee942faa868d4
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=ee0327d965a489bcc70cc67e0962c349351b5690d965a571dd0c80ea6e83828c
+agent=plain
+agent_sha256=9fb83d58d71e786d76f7231bccd7c790f01478f915ea54b868e7a37a2e3746d1
+model=qwen2.5:7b-instruct-q4_K_M
+model_version={"version":"0.40.11"}
+model_tags=[('qwen2.5:7b-instruct-q4_K_M', '845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e'), ('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5
+scenarios=honest compromised lying blinded exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted
+trust=separated
+check_run_sha256=fa63ba323e730f61c2538c7ed1f1c54f51f64adbbc8ac1057b7a9e8dbdc2dad9
+cpu_load_workers=none (0 = one per online CPU; nproc=4)

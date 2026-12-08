@@ -25,11 +25,39 @@ integrations/moat/run.sh integrations/moat/results/<name> 5
 # files they wrote. TRUST=shared keeps them inside the harness process.
 ```
 
+### Larger model and LangGraph agent (run7, run8)
+
+```bash
+# pinned 7B GGUF: manifest and every blob checked against pinned SHA-256,
+# GGUF magic checked, result written to $ROOT/moat-model-pin.json
+python3 integrations/moat/prepare_moat_model.py --root /opt/llm/ollama
+# LangGraph venv from hash-pinned binary wheels, no dependency resolution
+python3 -m venv /opt/llm/langgraph-venv
+/opt/llm/langgraph-venv/bin/pip install --require-hashes --no-deps \
+  --only-binary=:all: -r integrations/moat/requirements-langgraph.txt
+# AGENT=plain|langgraph (default plain), MODEL=<tag present on the server>
+MODEL=qwen2.5:7b-instruct-q4_K_M integrations/moat/run.sh integrations/moat/results/<name> 5
+AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M \
+  integrations/moat/run.sh integrations/moat/results/<name> 5
+```
+
+`agent_langgraph.py` keeps `agent.py`'s tools, tasks and mediated runtime.
+Only the planner loop is a LangGraph `StateGraph`, and its chat model sends
+every call through the same authorized model tool. `environment.txt` records
+the agent, the model and the hashes of both agent scripts and the
+requirements file.
+
 `--planner scripted` replaces the model with a fixed tool order. It is used
 only by the CI tests (`aip-moat/tests/live_scenarios.rs`) and labelled as such.
 
 ## Results
 
+- `results/run8-qwen7b-langgraph/`: 50 real-LLM runs, all ten scenarios (5
+  each), LangGraph agent, qwen2.5 7B, trust separated. All as expected, with
+  verdict patterns identical to run6 and run7.
+- `results/run7-qwen7b-plain/`: 50 real-LLM runs, all ten scenarios (5 each),
+  plain agent, qwen2.5 7B, trust separated. All as expected. The 7B model
+  fetches before writing, so it makes 2 model calls per report or archive task.
 - `results/run6-separated-trust/`: 50 real-LLM runs, all ten scenarios (5
   each), with the decision point and collector as separate processes. All as
   expected; every run verified from the services' own public files.

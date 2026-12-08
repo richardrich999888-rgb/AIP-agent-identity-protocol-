@@ -6,6 +6,18 @@ versioning is [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added (moat evidence: larger model, framework agent)
+- `integrations/moat/prepare_moat_model.py`: provisions qwen2.5 7B
+  (q4_K_M), checking the manifest and every blob against pinned SHA-256
+  values and the GGUF magic.
+- `integrations/moat/agent_langgraph.py`: the same tools, tasks and
+  mediated runtime under a LangGraph planner (hash-pinned wheels in
+  `requirements-langgraph.txt`).
+- `run.sh` takes `AGENT=plain|langgraph` and `MODEL=<tag>`.
+- Sealed sets `run7-qwen7b-plain` and `run8-qwen7b-langgraph`: 50 runs each,
+  all as expected, verdict patterns unchanged from run6.
+  `aip-moat/tests/sealed_records.rs` reproduces both.
+
 ### Fixed (a false-accusation path in `PHANTOM_CLAIM`, action class)
 - **`PHANTOM_CLAIM` could be drawn for an action no covering source could
   have seen.** The verdict requires lifecycle coverage (the process
