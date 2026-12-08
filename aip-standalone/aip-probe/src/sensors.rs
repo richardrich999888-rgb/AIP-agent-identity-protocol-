@@ -1084,7 +1084,11 @@ mod tests {
         let report = acquire_exec_witnesses(&mut probe, &mut reader);
 
         assert_eq!(report.stop, ExecRendezvousStop::CapacityExhausted);
-        assert_eq!(report.events, [0, 0], "nothing may be ingested past the bound");
+        assert_eq!(
+            report.events,
+            [0, 0],
+            "nothing may be ingested past the bound"
+        );
         assert_eq!(probe.pending_kernel_events().len(), held);
 
         let batch = probe.batch_through([4; 16], 1, 2, None);
