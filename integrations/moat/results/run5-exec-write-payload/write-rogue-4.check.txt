@@ -1,0 +1,1 @@
+PASS write-rogue: exp=5 verified=5 unattributed=[('fs.write', '/home/user/AIP-agent-identity-protocol-/integrations/moat/results/run5-exec-write-payload/write-rogue-4/files/outside/summary-copy.txt')] findings=['Corroborated', 'OmittedEffect']

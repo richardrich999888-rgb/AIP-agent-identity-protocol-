@@ -1,0 +1,17 @@
+[package]
+name = "aip-authorize"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ghost Stage 2: independent authorization decision point emitting signed ExpectedExecution records"
+
+[dependencies]
+aip-types = { path = "../aip-types" }
+aip-crypto = { path = "../aip-crypto" }
+aip-core = { path = "../aip-core" }
+aip-registry = { path = "../aip-registry" }
+aip-spend = { path = "../aip-spend" }
+serde = { version = "1.0", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0"

@@ -12,7 +12,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
-use crate::{delegation, AppState};
+use crate::AppState;
 
 // ── /.well-known/aip-configuration ───────────────────────────────────────────
 
@@ -21,11 +21,9 @@ pub struct AipConfiguration {
     pub issuer: String,
     pub token_endpoint: String,
     pub verification_endpoint: String,
-    pub delegation_endpoint: String,
     pub revocation_endpoint: String,
     pub jwks_uri: String,
     pub algorithms_supported: Vec<&'static str>,
-    pub delegation_max_depth: u32,
 }
 
 pub async fn aip_configuration(State(state): State<Arc<AppState>>) -> Json<AipConfiguration> {
@@ -36,11 +34,9 @@ pub async fn aip_configuration(State(state): State<Arc<AppState>>) -> Json<AipCo
         issuer: base.clone(),
         token_endpoint: format!("{base}/v1/identity/issue"),
         verification_endpoint: format!("{base}/v1/identity/verify"),
-        delegation_endpoint: format!("{base}/v1/identity/delegate"),
         revocation_endpoint: format!("{base}/v1/identity/revoke"),
         jwks_uri: format!("{base}/.well-known/jwks.json"),
         algorithms_supported: vec!["EdDSA"],
-        delegation_max_depth: delegation::MAX_DEPTH,
     })
 }
 
@@ -113,12 +109,12 @@ fn extract_ed25519_x_from_pem(pem: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::KeyPair;
+    use crate::keys::ServiceKey;
 
     // T-WK-1: JWKS x field is 43 base64url chars (32 bytes)
     #[test]
     fn test_jwks_x_is_32_bytes() {
-        let kp = KeyPair::generate();
+        let kp = ServiceKey::generate();
         let x = extract_ed25519_x_from_pem(&kp.public_pem);
         // 32 bytes in base64url without padding = ceil(32 * 4/3) = 43 chars
         assert_eq!(
@@ -132,7 +128,7 @@ mod tests {
     // T-WK-2: x decodes back to 32 bytes
     #[test]
     fn test_jwks_x_decodes_to_32_bytes() {
-        let kp = KeyPair::generate();
+        let kp = ServiceKey::generate();
         let x = extract_ed25519_x_from_pem(&kp.public_pem);
         let decoded = URL_SAFE_NO_PAD
             .decode(&x)

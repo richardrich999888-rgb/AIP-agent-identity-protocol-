@@ -1,0 +1,1 @@
+PASS exec-rogue: exp=5 verified=5 unattributed=[('process.exec', '/bin/sh')] findings=['Corroborated', 'OmittedEffect']

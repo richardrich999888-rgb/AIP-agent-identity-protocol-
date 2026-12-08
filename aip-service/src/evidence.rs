@@ -32,8 +32,8 @@ use serde::{Deserialize, Serialize};
 use aip_crypto::{derive_aip_id, sha256};
 use aip_protocol::{
     verify_packet, ActionAttestation, AgentIdentitySummary, DecisionRecord, EvidencePacket,
-    EvidencePacketBuilder, ReceiptBinding, RootAuthority, TraceBinding, TrustFloor,
-    VerificationContext, VerificationReport,
+    EvidencePacketBuilder, ObservedHistory, ReceiptBinding, RevocationEvidence, RootAuthority,
+    TraceBinding, TrustFloor, VerificationContext, VerificationReport,
 };
 use aip_types::{
     Action, AlgorithmId, DelegationToken, ProvenanceTriple, PublicKey, ScopeAction, ScopedToken,
@@ -114,7 +114,7 @@ pub struct TraceInput {
     pub trace_data: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct ReceiptInput {
     pub receipt_system: String,
     pub receipt_id: String,
@@ -125,7 +125,7 @@ pub struct ReceiptInput {
     pub counterparty_seed_hex: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct GenerateRequest {
     /// 32-byte hex seed of the acting agent's Ed25519 key.
     pub agent_seed_hex: String,
@@ -145,6 +145,50 @@ pub struct GenerateRequest {
     pub receipt: Option<ReceiptInput>,
     #[serde(default)]
     pub claimed_trust_floor: Option<TrustFloor>,
+}
+
+/// Redacting `Debug`. Derived `Debug` on a struct holding a private seed is
+/// a leak waiting for the first `tracing::debug!(?req)` or `unwrap` panic
+/// message; the field is printed as a placeholder instead (AUDIT B-7).
+/// The presence of a seed is still visible, because whether one was supplied
+/// is operationally relevant and is not itself secret.
+/// Redacting `Debug`. Derived `Debug` on a struct holding a private seed is
+/// a leak waiting for the first `tracing::debug!(?req)` or panic message that
+/// formats it; the field is printed as a placeholder instead (AUDIT B-7).
+/// Whether a seed was supplied is still visible, because that is
+/// operationally relevant and is not itself secret.
+impl std::fmt::Debug for GenerateRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GenerateRequest")
+            .field("agent_seed_hex", &"<redacted>")
+            .field("provenance", &self.provenance)
+            .field("principal_id", &self.principal_id)
+            .field("principal_role", &self.principal_role)
+            .field("root_token", &self.root_token)
+            .field("delegation_chain", &self.delegation_chain)
+            .field("decision", &self.decision)
+            .field("actions", &self.actions)
+            .field("trace", &self.trace)
+            .field("receipt", &self.receipt)
+            .field("claimed_trust_floor", &self.claimed_trust_floor)
+            .finish()
+    }
+}
+
+/// Redacting `Debug`; see [`GenerateRequest`]'s impl.
+impl std::fmt::Debug for ReceiptInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReceiptInput")
+            .field("receipt_system", &self.receipt_system)
+            .field("receipt_id", &self.receipt_id)
+            .field("receipt_content", &self.receipt_content)
+            .field("counterparty_id", &self.counterparty_id)
+            .field(
+                "counterparty_seed_hex",
+                &self.counterparty_seed_hex.as_ref().map(|_| "<redacted>"),
+            )
+            .finish()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +214,27 @@ pub struct VerifyRequest {
     /// Raw receipt data to cross-check against the packet's receipt_hash.
     #[serde(default)]
     pub receipt_data: Option<String>,
+    /// Verify as of this Unix-ms instant instead of the service's own clock.
+    ///
+    /// For replaying a historical verification, or for an offline caller that
+    /// knows the time it means. **Omitted is not unbounded**: the service
+    /// substitutes its own clock, so the default path is the bounded one
+    /// (AUDIT B-1a).
+    #[serde(default)]
+    pub verification_time_ms: Option<u64>,
+    /// Slack allowed ahead of the verification time, absorbing declared clock
+    /// skew. Defaults to zero: a tolerance is a bound, not a licence.
+    #[serde(default)]
+    pub future_tolerance_ms: Option<u64>,
+    /// Check the packet against this tenant's stored evidence for replay
+    /// (AUDIT B-8).
+    ///
+    /// Off by default because it is the one part of verification that is not
+    /// a pure function of the request: it reads the store. When off, R18 is
+    /// reported NOT EVALUATED — a caller that did not ask has not been told
+    /// the packet is fresh.
+    #[serde(default)]
+    pub check_replay: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -218,6 +283,13 @@ fn now_ms() -> u64 {
 /// Build, sign, and return an EvidencePacket from a generate request.
 /// Pure: performs no I/O.
 pub fn generate_packet(req: &GenerateRequest) -> Result<EvidencePacket, String> {
+    generate_packet_with_clock(req, now_ms)
+}
+
+fn generate_packet_with_clock(
+    req: &GenerateRequest,
+    clock_ms: impl Fn() -> u64,
+) -> Result<EvidencePacket, String> {
     if req.actions.is_empty() {
         return Err("at least one action is required".into());
     }
@@ -242,7 +314,7 @@ pub fn generate_packet(req: &GenerateRequest) -> Result<EvidencePacket, String> 
         root_token: req.root_token.clone(),
     };
 
-    let decided_at = now_ms();
+    let decided_at = clock_ms();
     let decision = DecisionRecord {
         decision_id: aip_core::capability::random_jti(),
         action_kind: parse_scope_action(&req.decision.action_kind),
@@ -257,7 +329,7 @@ pub fn generate_packet(req: &GenerateRequest) -> Result<EvidencePacket, String> 
         .decision(decision.clone())
         .claimed_trust_floor(req.claimed_trust_floor.unwrap_or(TrustFloor::AgentSigned));
 
-    for (i, a) in req.actions.iter().enumerate() {
+    for a in &req.actions {
         let attestation = ActionAttestation::create(
             &agent_id,
             &agent_seed,
@@ -265,7 +337,9 @@ pub fn generate_packet(req: &GenerateRequest) -> Result<EvidencePacket, String> 
             parse_scope_action(&a.action_kind),
             &a.description,
             sha256(a.payload.as_bytes()),
-            decided_at + 1 + i as u64,
+            // Several records may share a millisecond. Inventing successive
+            // timestamps can put a fresh packet ahead of its verifier's clock.
+            clock_ms(),
         )
         .map_err(|e| format!("action attestation: {e}"))?;
         builder = builder.action(attestation);
@@ -301,8 +375,45 @@ pub fn generate_packet(req: &GenerateRequest) -> Result<EvidencePacket, String> 
 }
 
 /// Verify a packet against caller-supplied trust context. Pure.
+///
+/// Trust-boundary note: `trusted_issuers` / `trusted_counterparties` are the
+/// *caller's* trust anchors. This endpoint is a deterministic calculator over
+/// the packet and those anchors — it does not decide who is a legitimate
+/// issuer, and a `valid` report means "consistent with the anchors the caller
+/// supplied", not "authorized by this service". Authorization decisions
+/// belong to an independent decision point, which this service is not.
 pub fn verify_request(req: &VerifyRequest) -> Result<VerificationReport, String> {
+    verify_request_with_history(req, None)
+}
+
+/// As [`verify_request`], against a replay history the caller has already
+/// gathered.
+///
+/// The history is a parameter rather than something this function fetches:
+/// gathering it is I/O and belongs to the handler, so the calculator stays
+/// pure and testable without a store (AUDIT B-8).
+pub fn verify_request_with_history(
+    req: &VerifyRequest,
+    history: Option<ObservedHistory>,
+) -> Result<VerificationReport, String> {
+    verify_request_with_context(req, history, &HashSet::new())
+}
+
+/// As [`verify_request_with_history`], additionally treating
+/// `server_revoked_jtis` as revoked.
+///
+/// These are the JTIs the *service* has recorded as revoked for the caller's
+/// tenant (via `POST /v1/identity/revoke`). They are unioned with the
+/// caller's own list, never replaced by it: a caller cannot un-revoke by
+/// omission. Gathering them reads shared state and belongs to the handler,
+/// so this calculator stays a pure function of its arguments.
+pub fn verify_request_with_context(
+    req: &VerifyRequest,
+    history: Option<ObservedHistory>,
+    server_revoked_jtis: &HashSet<[u8; 16]>,
+) -> Result<VerificationReport, String> {
     let mut ctx = VerificationContext::new();
+    ctx.observed_history = history;
 
     for (id, pk_hex) in &req.trusted_issuers {
         let pk = hex::decode(pk_hex).map_err(|e| format!("issuer {id} key hex: {e}"))?;
@@ -322,9 +433,41 @@ pub fn verify_request(req: &VerifyRequest) -> Result<VerificationReport, String>
         jti.copy_from_slice(&bytes);
         revoked.insert(jti);
     }
+    revoked.extend(server_revoked_jtis.iter().copied());
     ctx.revoked_jtis = revoked;
     ctx.trace_data = req.trace_data.as_ref().map(|s| s.as_bytes().to_vec());
     ctx.receipt_data = req.receipt_data.as_ref().map(|s| s.as_bytes().to_vec());
+
+    // AUDIT B-1a. R16 is opt-in at the protocol layer, and correctly so: an
+    // offline verifier must be able to say what "now" means to it, and an
+    // unevaluated rule must not read as a failure. But opt-in propagates only
+    // as far as someone remembers to opt in, and this tier did not — so every
+    // service verification was unbounded and a future-dated packet returned
+    // `valid: true`.
+    //
+    // The default is now the service's own clock. A caller may override it to
+    // replay a historical verification, but omitting the field no longer
+    // means "apply no bound"; it means "apply the bound the service knows".
+    // The unsafe path has to be asked for explicitly, and cannot be reached
+    // through this API at all.
+    // `now_ms` is this module's existing clock helper — the protocol verifier
+    // is deliberately clock-free so offline verification stays possible, and
+    // this tier is online by definition, so it is where the time is known.
+    ctx.verification_time_ms = Some(req.verification_time_ms.unwrap_or_else(now_ms));
+    ctx.future_tolerance_ms = req.future_tolerance_ms.unwrap_or(0);
+
+    // R7. At the protocol layer an empty revocation set is NOT EVALUATED,
+    // because a verifier holding nothing has established nothing. This tier
+    // is not holding nothing: it read its own tenant-scoped revocation
+    // record for this request, and an empty answer from an authoritative
+    // record is a real answer. Declaring the source turns the rule back into
+    // an evaluated one and puts *what was consulted* into the report, so a
+    // reader can tell a service's live record from a signed list an auditor
+    // could carry away.
+    ctx.revocation_evidence = Some(RevocationEvidence::Live {
+        source: "aip-service tenant-scoped revocation record".to_string(),
+        as_of_ms: ctx.verification_time_ms.unwrap_or_else(now_ms),
+    });
 
     Ok(verify_packet(&req.packet, &ctx))
 }
@@ -351,23 +494,93 @@ pub async fn generate(
                 }),
             )
         })?;
+    // `managed_signed` is recorded on every packet produced this way so that
+    // an auditor reading the service's logs can tell which packets carry a
+    // signature the service itself could have produced (AUDIT B-7).
     tracing::info!(
         packet_id = %packet_id,
         tenant = %principal.tenant_id,
         agent = %packet.agent.aip_id,
+        managed_signed = true,
         "evidence packet generated"
     );
     Ok(Json(GenerateResponse { packet_id, packet }))
 }
 
-// Authenticated but stateless: verification is a pure function of the packet
-// and caller-supplied keys, so it is not tenant-scoped. Auth still required
-// (no anonymous use of the service).
+/// The handler routed in place of [`generate`] when managed signing is
+/// refused (AUDIT B-7).
+///
+/// Takes no body extractor on purpose: a caller that sends a private seed
+/// here has it rejected by the routing table, not parsed and then declined.
+/// The seed never reaches serde, a log line, or this process's heap.
+///
+/// 501 rather than 403: the endpoint is not disabled for *this caller*, it is
+/// not implemented by this deployment. A 403 would invite a client to retry
+/// with different credentials.
+pub async fn generate_refused() -> ApiError {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        Json(ErrorBody {
+            error: "managed signing is not enabled on this deployment. \
+                    POST /v1/evidence/generate requires the agent's private \
+                    seed in the request body, which would place the signing \
+                    key in every proxy, log and trace on the path and would \
+                    make the resulting packet unable to distinguish the agent \
+                    from this service. Sign client-side and submit the sealed \
+                    packet to /v1/evidence/verify instead. A deployment that \
+                    has accepted those costs sets AIP_ALLOW_MANAGED_SIGNING=1."
+                .into(),
+        }),
+    )
+}
+
+// Authenticated. Verification is a pure function of the packet, the
+// caller-supplied keys, and two pieces of tenant state this handler gathers
+// for the calculator: the tenant's replay history (opt-in) and the tenant's
+// server-side revocations (always). A JTI revoked through
+// `POST /v1/identity/revoke` therefore fails `REVOCATION` here whether or not
+// the caller lists it.
 pub async fn verify(
-    _principal: Principal,
+    State(state): State<Arc<AppState>>,
+    principal: Principal,
     Json(req): Json<VerifyRequest>,
 ) -> Result<Json<VerificationReport>, ApiError> {
-    let report = verify_request(&req).map_err(bad_request)?;
+    // Replay is a property of the packet relative to what else this tenant
+    // has recorded, so answering it means reading the store (AUDIT B-8). The
+    // read happens here, in the handler; the calculator below stays pure.
+    //
+    // Scaling note, stated rather than discovered later: this walks the
+    // tenant's packets on every request that asks for it. That is acceptable
+    // for the reference JSONL store and is not acceptable at volume — a
+    // production store should answer "who recorded this decision id" with an
+    // index instead. The trait would need a method for it; adding one is a
+    // larger change than this blocker's minimum fix.
+    let history = if req.check_replay {
+        let packets = state
+            .store
+            .all_for_tenant(&principal.tenant_id)
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ErrorBody {
+                        error: e.to_string(),
+                    }),
+                )
+            })?;
+        let mut h = ObservedHistory::new();
+        for p in &packets {
+            h.observe(p);
+        }
+        Some(h)
+    } else {
+        None
+    };
+
+    let server_revoked =
+        crate::revocation::evidence_jtis_for_tenant(&state.revocation_set, &principal.tenant_id);
+    let report =
+        verify_request_with_context(&req, history, &server_revoked).map_err(bad_request)?;
     Ok(Json(report))
 }
 
@@ -423,8 +636,7 @@ pub async fn export_evidence(
         &principal.tenant_id,
         &packet,
         &report,
-        &state.signer_seed,
-        &state.signer_public,
+        state.signer.as_ref(),
     )
     .map_err(|e| {
         (
@@ -515,7 +727,18 @@ mod tests {
             ("acme-secret", "k-acme", "acme", Role::Machine),
             ("other-secret", "k-other", "other", Role::Machine),
         ]);
-        let app = crate::router(test_app_state(store, api_keys));
+        let state = test_app_state(store, api_keys);
+        // Kept so the bundle can be verified against the key that signed it
+        // (AUDIT B-4) rather than against a key the bundle supplies.
+        // Kept as bytes so the bundle can be verified against the key that
+        // signed it rather than against a key the bundle supplies. The state
+        // holds a signer, not a key, so the public half comes from the signer.
+        let signer_public: [u8; 32] = state
+            .signer
+            .public_key()
+            .try_into()
+            .expect("an Ed25519 public key is 32 bytes");
+        let app = crate::router(state);
 
         // Owning tenant exports → 200 application/zip, verifies offline.
         let resp = app
@@ -536,12 +759,30 @@ mod tests {
         let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
             .unwrap();
-        let v = aip_protocol::verify_zip(&bytes, &VerificationContext::new());
+        // Anchored on the service's own signer key (AUDIT B-4). Verifying
+        // without an anchor would establish only that the bundle is
+        // internally consistent — which a forgery also is — so anchoring is
+        // what makes this an assertion about *this* service's export.
+        let v = aip_protocol::verify_zip(
+            &bytes,
+            &VerificationContext::new().trust_bundle_signer(&signer_public),
+        );
         assert_ne!(
             v.overall,
             aip_protocol::BundleStatus::Fail,
             "exported bundle must verify: {:?}",
             v.checks
+        );
+        let trust = v
+            .checks
+            .iter()
+            .find(|c| c.name == "BUNDLE_SIGNER_TRUSTED")
+            .expect("R5a present");
+        assert_eq!(
+            trust.status,
+            aip_protocol::BundleStatus::Pass,
+            "the export must be attributable to this service: {}",
+            trust.detail
         );
 
         // Different tenant → 404 (no existence leak), no bundle produced.
@@ -560,6 +801,38 @@ mod tests {
     }
 
     #[test]
+    fn generating_multiple_actions_does_not_advance_a_frozen_clock() {
+        let (mut req, issuers) = sample_generate_request();
+        req.actions = (0..3)
+            .map(|index| ActionInput {
+                action_kind: "write".into(),
+                description: format!("record action {index}"),
+                payload: format!("payload-{index}"),
+            })
+            .collect();
+        let at = now_ms();
+        let packet = generate_packet_with_clock(&req, || at).unwrap();
+        assert_eq!(packet.decision.decided_at, at);
+        assert_eq!(packet.actions.len(), 3);
+        for action in &packet.actions {
+            assert_eq!(action.performed_at, at, "time must come from the clock");
+        }
+        let report = verify_request(&VerifyRequest {
+            packet,
+            trusted_issuers: issuers,
+            trusted_counterparties: HashMap::new(),
+            revoked_jtis: vec![],
+            trace_data: None,
+            receipt_data: None,
+            verification_time_ms: Some(at),
+            future_tolerance_ms: Some(0),
+            check_replay: false,
+        })
+        .unwrap();
+        assert!(report.valid, "failures: {:?}", report.failures());
+    }
+
+    #[test]
     fn test_generate_then_verify_roundtrip() {
         let (req, ctx_keys) = sample_generate_request();
         let packet = generate_packet(&req).expect("generation must succeed");
@@ -572,9 +845,55 @@ mod tests {
             revoked_jtis: vec![],
             trace_data: None,
             receipt_data: None,
+            verification_time_ms: None,
+            future_tolerance_ms: None,
+            check_replay: false,
         };
         let report = verify_request(&vreq).unwrap();
         assert!(report.valid, "failures: {:?}", report.failures());
+        assert!(report.authority_chain_verified);
+    }
+
+    /// Characterization (Skill 5): `generate_packet` records, it does not
+    /// decide. A caller holding only its own key can self-issue an admin root
+    /// token, have the service seal a packet exercising it, and then have
+    /// `verify_request` accept it by naming its own key as the trusted
+    /// issuer. This pins the closed loop the Stage 2 decision point exists to
+    /// break; the endpoint itself is unchanged in Stage 2.
+    #[test]
+    fn weakness_generate_then_verify_accepts_self_issued_authority() {
+        use aip_core::capability::{issue_scoped_token, scope_admin};
+        use aip_crypto::derive_aip_id;
+
+        let (mut req, _) = sample_generate_request();
+        let seed = seed_from_hex("agent_seed_hex", &req.agent_seed_hex).unwrap();
+        let agent_pub = public_key_from_seed(&seed);
+        let agent_id = derive_aip_id(&agent_pub, &req.provenance.to_triple());
+
+        // Agent issues itself an ADMIN root token; no delegation chain.
+        req.root_token =
+            issue_scoped_token(&agent_id, &seed, &agent_id, scope_admin(), Some(3_600_000))
+                .unwrap();
+        req.delegation_chain.clear();
+        req.principal_id = agent_id.clone();
+        req.decision.action_kind = "admin".into();
+        req.actions[0].action_kind = "admin".into();
+
+        let packet = generate_packet(&req).expect("the service seals whatever it is told");
+
+        let vreq = VerifyRequest {
+            packet,
+            trusted_issuers: HashMap::from([(agent_id, hex::encode(&agent_pub))]),
+            trusted_counterparties: HashMap::new(),
+            revoked_jtis: vec![],
+            trace_data: None,
+            receipt_data: None,
+            verification_time_ms: None,
+            future_tolerance_ms: None,
+            check_replay: false,
+        };
+        let report = verify_request(&vreq).unwrap();
+        assert!(report.valid, "{:?}", report.failures());
         assert!(report.authority_chain_verified);
     }
 
@@ -596,6 +915,9 @@ mod tests {
             revoked_jtis: vec![],
             trace_data: None,
             receipt_data: None,
+            verification_time_ms: None,
+            future_tolerance_ms: None,
+            check_replay: false,
         };
         let report = verify_request(&vreq).unwrap();
         assert!(!report.valid);

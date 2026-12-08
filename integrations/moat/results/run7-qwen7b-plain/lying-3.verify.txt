@@ -1,0 +1,1 @@
+VERIFIED: 8 expectation verdict(s) and 6 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run7-qwen7b-plain/lying-3

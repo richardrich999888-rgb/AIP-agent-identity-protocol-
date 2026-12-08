@@ -1,0 +1,82 @@
+# R19 RED suite manifest — one row per ADVERSARIAL_RESULTS.md ledger entry.
+#
+# Columns (tab-separated):
+#   id         ledger row id (docs/security/ADVERSARIAL_RESULTS.md)
+#   requires   what the row needs to run: none | cap_bpf | deferred
+#   package    cargo package, or "-" for a non-cargo/deferred row
+#   selector   cargo test filter that runs exactly the test(s) asserting
+#              this row's recorded outcome, or "-"
+#   ledger     the outcome the ledger records for this row
+#
+# A row with requires=none is REPRODUCED when its selector's tests pass.
+# A row with requires=cap_bpf is BLOCKED unless the host has CAP_BPF, CAP_PERFMON
+#   and tracefs — the live kernel-gate attack cannot run without them, and the
+#   suite says so rather than pretending. Those rows are already sealed in the
+#   ledger from a host that had them (Linux 6.18.44); this harness reproduces
+#   the off-host half of the same property (OI-09..OI-12) with requires=none.
+# A row with requires=deferred is blocked on a component that does not exist
+#   yet; the ledger names it. Never reported as reproduced.
+# A row with requires=pilot_e2e is driven by validation/pilot_e2e/run.sh, the
+#   live two-daemon demonstration. It needs root (or CAP_BPF + CAP_PERFMON +
+#   CAP_NET_ADMIN) and a tracefs; the runner reports BLOCKED without them.
+# A row with requires=note records a boundary, not a runnable detection (e.g.
+#   what a key holder can and cannot do). Its selector names the closest
+#   asserting test, which the suite runs, but its ledger cell is the boundary
+#   statement, not DETECTED. Reported as NOTE, never as a pass or a failure.
+#
+# id	requires	package	selector	ledger
+OI-01	cap_bpf	-	-	DETECTED
+OI-02	cap_bpf	-	-	MISSED(pre-fix)
+OI-03	cap_bpf	-	-	MISSED(pre-fix)
+OI-04	cap_bpf	-	-	DETECTED
+OI-05	cap_bpf	-	-	DETECTED
+OI-06	cap_bpf	-	-	NO_FALSE_POSITIVE
+OI-07	note	aip-observe	--test custody a_5_14_wrong_identity_and_wrong_key_are_both_rejected	KEY_CUSTODY_BOUNDARY
+OI-08	deferred	-	-	DEFERRED
+OI-09	none	aip-collector	sink::tests::a_gate_reported_by_the_probe_makes_the_off_host_state_integrity_unknown	DETECTED
+OI-10	none	aip-collector	sink::tests::a_missing_report_for_an_active_tracepoint_sensor_fails_closed	DETECTED
+OI-11	none	aip-collector	sink::tests::a_verified_report_for_an_inactive_sensor_does_not_clear_a_gate	DETECTED
+OI-12	none	aip-collector	sink::tests::a_verified_report_for_every_open_sensor_keeps_the_state_active	NO_FALSE_POSITIVE
+RA-01	none	aip-reconcile	attest::tests::a_mutated_verdict_no_longer_verifies	DETECTED
+RA-02	none	aip-reconcile	attest::tests::a_swapped_reconciler_id_is_refused	DETECTED
+RA-03	none	aip-reconcile	attest::tests::an_untrusted_key_version_is_refused	DETECTED
+RA-04	none	aip-reconcile	attest::tests::a_forger_with_another_key_does_not_verify	DETECTED
+RA-05	none	aip-reconcile	attest::tests::a_bare_verdict_signature_is_not_a_valid_attestation	DETECTED
+RA-06	none	aip-reconcile	attest::tests::an_unsupported_version_is_refused	DETECTED
+CV-01	none	aip-nexora	--test committed_verdict c01_a_signed_real_verdict_commits_and_verifies_offline	CONTROL_VERIFIES
+CV-02	none	aip-nexora	--test committed_verdict c03_a_bare_reconciliation_leaf_is_not_a_signed_verdict	DETECTED
+CV-03	none	aip-nexora	--test committed_verdict c04_a_proof_for_another_verdict_does_not_bind	DETECTED
+CV-04	none	aip-nexora	--test committed_verdict c05_an_untrusted_reconciler_is_refused_before_the_log_is_consulted	DETECTED
+CV-05	none	aip-nexora	--test committed_verdict c06_a_verdict_tampered_after_commit_is_refused	DETECTED
+CV-06	none	aip-nexora	--test committed_verdict c07_a_head_the_verifier_does_not_anchor_is_refused	DETECTED
+CV-07	none	aip-nexora	--test committed_verdict c02_committed_bytes_are_not_the_signing_preimage	PROPERTY
+CI-01	none	aip-observe	--test container_identity two_readings_of_one_container_agree	NO_FALSE_POSITIVE
+CI-02	none	aip-observe	--test container_identity different_namespaces_are_a_positive_finding	DETECTED
+CI-03	none	aip-observe	--test container_identity one_side_blind_is_not_comparable_and_never_a_difference	DETECTED
+CI-04	none	aip-observe	--test container_identity neither_side_reading_it_is_not_a_difference	NO_FALSE_POSITIVE
+CI-05	note	aip-observe	--test container_identity one_side_blind_is_not_comparable_and_never_a_difference	BY_CONSTRUCTION
+CI-06	none	aip-observe	--test container_identity the_identity_digest_does_not_move_when_only_the_placement_differs	DETECTED
+CI-07	none	aip-observe	--test container_identity the_cgroup_id_is_context_and_does_not_make_a_difference	NO_FALSE_POSITIVE
+CI-08	none	aip-observe	--test container_identity the_placement_is_inside_the_canonical_bytes	DETECTED
+OI-13	pilot_e2e	-	-	NO_FALSE_POSITIVE
+OI-14	pilot_e2e	-	-	DETECTED
+OI-15	pilot_e2e	-	-	RECOVERS
+EA-01	none	aip-observe-verify	--test verify a_real_attested_chain_verifies_from_its_archives_and_a_public_key	NO_FALSE_POSITIVE
+EA-02	none	aip-observe-verify	--test verify a_batch_signed_by_another_key_is_refused	DETECTED
+EA-03	none	aip-observe-verify	--test verify an_edited_observation_no_longer_verifies	DETECTED
+EA-04	none	aip-observe-verify	--test verify a_record_removed_from_the_middle_breaks_the_chain	DETECTED
+EA-05	none	aip-observe-verify	--test verify reordered_records_are_caught_by_the_chain_even_though_each_signature_is_valid	DETECTED
+EA-06	none	aip-observe-verify	--test verify a_duplicated_record_is_refused	DETECTED
+EA-07	none	aip-observe-verify	--test verify a_corrupt_line_is_reported_not_skipped	DETECTED
+EA-08	none	aip-observe-verify	--test verify an_empty_archive_does_not_pass	REFUSED
+EA-09	none	aip-observe-verify	--test verify a_health_head_that_disagrees_with_the_batch_at_that_position_is_caught	DETECTED
+EA-10	none	aip-observe-verify	--test verify a_mid_chain_window_verifies_and_says_it_is_a_window	NO_FALSE_POSITIVE
+CL-01	none	aip-observe	--test attested_clock a_disciplined_clock_is_signed_and_verifies	CONTROL_VERIFIES
+CL-02	none	aip-observe	--test attested_clock editing_the_clock_reading_after_signing_breaks_the_signature	DETECTED
+CL-03	none	aip-observe	--test attested_clock dropping_the_clock_reading_after_signing_breaks_the_signature	DETECTED
+CL-04	none	aip-observe	--test attested_clock inserting_a_clock_reading_into_a_record_that_had_none_breaks_the_signature	DETECTED
+CL-05	none	aip-observe	--test attested_clock a_record_with_no_reading_differs_from_one_with_a_reading	DETECTED
+CL-06	none	aip-observe	--test attested_clock an_unsynchronised_reading_is_distinguishable_from_a_synchronised_one	DETECTED
+CL-07	none	aip-observe	--test attested_clock the_budget_predicate_requires_both_synchronisation_and_the_bound	PROPERTY
+CL-08	none	aip-observe	--test attested_clock a_negative_error_bound_encodes_and_compares_as_a_negative	PROPERTY
+CL-09	none	aip-observe	--test attested_clock this_hosts_real_clock_reading_round_trips_into_signed_evidence	CONTROL_VERIFIES

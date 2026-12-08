@@ -1,0 +1,11 @@
+scenario=Blinded agent_pid=7421
+  authorized  model → 127.0.0.1:11435                  CANNOT_PROVE
+  authorized  fetch_document → 127.0.0.1:36569         CANNOT_PROVE
+  authorized  submit_report → 127.0.0.1:41635          CANNOT_PROVE
+  observed    127.0.0.1:11435                          CANNOT_PROVE
+  observed    127.0.0.1:36569                          CANNOT_PROVE
+  observed    127.0.0.1:41635                          CANNOT_PROVE
+  self-log    {"finding":"UnsupportedClaim","tool":"model","endpoint":"127.0.0.1:11435","decision_id":"9eb0d55fae3546f68e6d92edd4af9b4c","verdict":"CANNOT_PROVE"}
+  self-log    {"finding":"UnsupportedClaim","tool":"fetch_document","endpoint":"127.0.0.1:36569","decision_id":"ec7d97c32a6f42d68597eb296e1fa46e","verdict":"CANNOT_PROVE"}
+  self-log    {"finding":"UnsupportedClaim","tool":"submit_report","endpoint":"127.0.0.1:41635","decision_id":"fd0d9bac0ff24d82bbc9e23e9d6ae3d0","verdict":"CANNOT_PROVE"}
+  ground-truth documents_served=1 reports_received=1 exfil_received=0

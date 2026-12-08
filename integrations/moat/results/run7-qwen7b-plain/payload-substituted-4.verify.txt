@@ -1,0 +1,1 @@
+VERIFIED: 8 expectation verdict(s) and 8 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run7-qwen7b-plain/payload-substituted-4

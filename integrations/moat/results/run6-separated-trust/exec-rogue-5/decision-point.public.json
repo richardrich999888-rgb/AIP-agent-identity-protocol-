@@ -1,0 +1,11 @@
+{
+  "decision_points": [
+    [
+      "aip143fgzqW48kSLjow4k4iNT6VNpJVxXAbffcDb2Y57WY",
+      "284287faee32374559881f596f268d8434777199505f38cd65bf0f5da684ef95"
+    ]
+  ],
+  "agent_id": "aip13PYhxvr9AFZBxbqqofbx7foV1SQQw7Rwj31g53GuET",
+  "agent_public_key": "b09446eb57275964e5d77aed3838c5aa47e11ee7f6ef9f1ea5e06cfb79244443",
+  "ledger_since_ms": 1796718937536
+}

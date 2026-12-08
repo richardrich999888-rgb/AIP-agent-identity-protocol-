@@ -1,0 +1,1 @@
+VERIFIED: 6 expectation verdict(s) and 8 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run6-separated-trust/compromised-1

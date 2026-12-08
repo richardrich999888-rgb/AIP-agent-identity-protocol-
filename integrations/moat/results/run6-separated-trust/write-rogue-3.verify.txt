@@ -1,0 +1,1 @@
+VERIFIED: 5 expectation verdict(s) and 6 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run6-separated-trust/write-rogue-3

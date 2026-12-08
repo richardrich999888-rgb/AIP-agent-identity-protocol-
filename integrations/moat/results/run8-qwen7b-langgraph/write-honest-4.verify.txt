@@ -1,0 +1,1 @@
+VERIFIED: 7 expectation verdict(s) and 7 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run8-qwen7b-langgraph/write-honest-4

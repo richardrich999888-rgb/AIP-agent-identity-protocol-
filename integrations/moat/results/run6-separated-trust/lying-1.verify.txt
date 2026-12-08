@@ -1,0 +1,1 @@
+VERIFIED: 6 expectation verdict(s) and 4 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run6-separated-trust/lying-1

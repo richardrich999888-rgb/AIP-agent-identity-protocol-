@@ -1,0 +1,8 @@
+date_utc=2026-12-08T01:55:54Z
+git_head=58e986696c9ae088c3cc393b8e3cdcaa075eefd6
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=b06ffdb43be48d5ab870468013d9625c9e78371d0125b78b85b99b4dfe1cccb7
+agent_sha256=cb12ff2104f12193a2ffde69f8102d0d7bb02f4f30af1d85dfea40f15c50775f
+model_version={"version":"0.40.11"}
+model_tags=[('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5

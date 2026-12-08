@@ -1,0 +1,8 @@
+# Timestamped run directories are working output. Only results/sealed/ is
+# committed as evidence.
+*
+!.gitignore
+!sealed/
+!sealed/**
+!sealed-joint/
+!sealed-joint/**

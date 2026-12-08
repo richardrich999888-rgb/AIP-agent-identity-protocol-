@@ -1,0 +1,11 @@
+date_utc=2026-12-08T07:51:46Z
+git_head=6fa9006707306aeb28b861db0615499beec7f9b3
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=5c7a553d13b5ef9df109a43819aa30ea367b792c1cdac79e55d34212f8ec417b
+agent_sha256=3510a609197b04cafe85cc84812145722d45d6c24efa03a889bedd8e404c4ebf
+model_version={"version":"0.40.11"}
+model_tags=[('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5
+scenarios=exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted
+check_run_sha256=02301d2227edf020de93403a78b026d5da8627a69aa67a850da78de8e12bd9f4
+cpu_load_workers=none (0 = one per online CPU; nproc=4)
