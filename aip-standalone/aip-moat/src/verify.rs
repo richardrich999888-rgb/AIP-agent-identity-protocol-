@@ -11,7 +11,7 @@ use aip_authorize::DecisionPointTrustAnchors;
 use aip_observe::ObserverTrustAnchors;
 use aip_reconcile::Reconciliation;
 
-use crate::run::{context_from_anchors, reconcile_record, RunRecord};
+use crate::run::{context_from_anchors, reconcile_record, PublicAnchors, RunRecord};
 
 /// One disagreement between the stored record and the recomputation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +35,8 @@ pub enum Mismatch {
     },
     SelfReport,
     BadKey(&'static str),
+    /// The record's embedded public keys are not the out-of-band anchors.
+    AnchorsDiffer,
 }
 
 /// Decode lowercase/uppercase hex of any even length.
@@ -57,39 +59,79 @@ fn label(r: &Reconciliation) -> String {
     format!("{}/{:?}", r.result.as_str(), r.reason)
 }
 
-/// Recompute every verdict in `stored` and report every difference. An empty
-/// result means the record reproduces exactly under the anchors given.
-pub fn verify_record(stored: &RunRecord) -> Vec<Mismatch> {
+/// Trust anchors and the agent key, rebuilt from hex public keys alone.
+type Anchors = (DecisionPointTrustAnchors, ObserverTrustAnchors, Vec<u8>);
+
+/// Rebuild the trust anchors from public material. Every key must be 32
+/// bytes of hex; anything else is refused, never skipped.
+pub fn anchors_from_public(p: &PublicAnchors) -> Result<Anchors, Mismatch> {
     let mut dp = DecisionPointTrustAnchors::new();
-    for (id, key) in &stored.anchors.decision_points {
+    for (id, key) in &p.decision_points {
         match decode_hex(key) {
             Some(k) if k.len() == 32 => dp = dp.trust(id, &k),
-            _ => return vec![Mismatch::BadKey("decision point")],
+            _ => return Err(Mismatch::BadKey("decision point")),
         }
     }
     let mut ob = ObserverTrustAnchors::new();
-    for (id, version, key) in &stored.anchors.observers {
+    for (id, version, key) in &p.observers {
         match decode_hex(key) {
             Some(k) if k.len() == 32 => ob = ob.trust(id, *version, &k),
-            _ => return vec![Mismatch::BadKey("observer")],
+            _ => return Err(Mismatch::BadKey("observer")),
         }
     }
-    let Some(agent_key) = decode_hex(&stored.anchors.agent_public_key) else {
-        return vec![Mismatch::BadKey("agent")];
-    };
-    let at = stored.verification_time_ms;
+    match decode_hex(&p.agent_public_key) {
+        Some(k) if k.len() == 32 => Ok((dp, ob, k)),
+        _ => Err(Mismatch::BadKey("agent")),
+    }
+}
+
+/// Recompute every verdict of `record` in place from the public keys it
+/// carries. The live run calls this too, so its verdicts never depend on a
+/// key it could sign with.
+pub fn recompute(record: &mut RunRecord) -> Result<(), Mismatch> {
+    let anchors = record.anchors.clone();
+    recompute_under(record, &anchors)
+}
+
+/// As [`recompute`], under `anchors` supplied by the caller (for example the
+/// public files the services wrote) instead of the record's own copy.
+pub fn recompute_under(record: &mut RunRecord, anchors: &PublicAnchors) -> Result<(), Mismatch> {
+    let (dp, ob, agent_key) = anchors_from_public(anchors)?;
+    let at = record.verification_time_ms;
     let ctx = context_from_anchors(dp.clone(), ob.clone(), agent_key.clone(), at, None);
     let ctx_stmt = context_from_anchors(
         dp,
         ob,
         agent_key,
         at,
-        Some(stored.coverage_statement.clone()),
+        Some(record.coverage_statement.clone()),
     );
-    let mut fresh = stored.clone();
-    reconcile_record(&mut fresh, &ctx, &ctx_stmt);
+    reconcile_record(record, &ctx, &ctx_stmt);
+    Ok(())
+}
 
+/// Recompute every verdict in `stored` and report every difference. An empty
+/// result means the record reproduces exactly under its own public keys.
+pub fn verify_record(stored: &RunRecord) -> Vec<Mismatch> {
+    let anchors = stored.anchors.clone();
+    verify_record_under(stored, &anchors)
+}
+
+/// Recompute every verdict in `stored` under `anchors` obtained out of band
+/// and report every difference, including a record whose embedded keys are
+/// not those anchors. A record re-signed with other keys, or carrying
+/// objects signed by anyone else, does not reproduce.
+pub fn verify_record_under(stored: &RunRecord, anchors: &PublicAnchors) -> Vec<Mismatch> {
     let mut out = Vec::new();
+    if &stored.anchors != anchors {
+        out.push(Mismatch::AnchorsDiffer);
+    }
+    let mut fresh = stored.clone();
+    if let Err(m) = recompute_under(&mut fresh, anchors) {
+        out.push(m);
+        return out;
+    }
+
     if fresh.expectation_verdicts.len() != stored.expectation_verdicts.len() {
         out.push(Mismatch::Count {
             what: "expectation verdicts",

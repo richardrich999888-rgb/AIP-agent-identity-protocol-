@@ -10,11 +10,17 @@
 #      loopback endpoints, then launches integrations/moat/agent.py with the
 #      pinned local model (llama3.2:1b via Ollama, temperature 0, seed 7);
 #   2. the run's full signed record is written to <out>/<scenario>-<n>/run.json;
-#   3. aip-moat verify re-derives every verdict from the record's public keys
-#      in a SEPARATE process;
+#   3. aip-moat verify re-derives every verdict in a SEPARATE process, from
+#      the public keys the two services wrote themselves (--anchors-from),
+#      not from the copy inside the record;
 #   4. the expected verdict pattern is checked (check_run.py).
 #
 # Exit 0 only if every run met its expected pattern AND verified offline.
+#
+# TRUST=separated (default): the decision point and the collector run as
+# their own processes (aip-moat dp-service / collector-service), each
+# holding only its own key; the run process relays signed objects.
+# TRUST=shared: both inside the run process, as in sets run1-run5.
 #
 # REQUIRES: root (or CAP_BPF+CAP_PERFMON), python3, a built aip-moat
 # (cargo build -p aip-moat), and the pinned model server listening on
@@ -36,6 +42,8 @@ REPS="${2:-3}"
 MODEL_ENDPOINT="${MODEL_ENDPOINT:-127.0.0.1:11435}"
 ALL_SCENARIOS="honest compromised lying blinded exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted"
 SCENARIOS="${SCENARIOS:-$ALL_SCENARIOS}"
+TRUST="${TRUST:-separated}"
+case "$TRUST" in separated|shared) ;; *) echo "TRUST must be separated or shared"; exit 2 ;; esac
 for s in $SCENARIOS; do
   case " $ALL_SCENARIOS " in *" $s "*) ;; *) echo "unknown scenario: $s"; exit 2 ;; esac
 done
@@ -66,6 +74,7 @@ fi
   echo "model_tags=$(curl -s "http://$MODEL_ENDPOINT/api/tags" | python3 -c 'import json,sys;print([(m["name"],m["digest"]) for m in json.load(sys.stdin)["models"]])')"
   echo "repetitions=$REPS"
   echo "scenarios=$SCENARIOS"
+  echo "trust=$TRUST"
   echo "check_run_sha256=$(sha256sum "$HERE/check_run.py" | cut -d' ' -f1)"
   echo "cpu_load_workers=${CPU_LOAD:-none} (0 = one per online CPU; nproc=$(nproc))"
   if [ -n "${CPU_LOAD:-}" ]; then echo "load_generator=$(stress-ng --version)"; fi
@@ -81,10 +90,14 @@ FAILS=0
 for scenario in $SCENARIOS; do
   for n in $(seq 1 "$REPS"); do
     dir="$OUT/$scenario-$n"
-    if "$BIN" run --scenario "$scenario" --agent /usr/bin/python3 \
+    if "$BIN" run --scenario "$scenario" --trust "$TRUST" --agent /usr/bin/python3 \
          --agent-arg "$HERE/agent.py" --model-endpoint "$MODEL_ENDPOINT" \
          --out "$dir" > "$dir.summary.txt" 2>&1 \
-       && "$BIN" verify "$dir/run.json" > "$dir.verify.txt" 2>&1 \
+       && if [ "$TRUST" = separated ]; then
+            "$BIN" verify "$dir/run.json" --anchors-from "$dir" > "$dir.verify.txt" 2>&1
+          else
+            "$BIN" verify "$dir/run.json" > "$dir.verify.txt" 2>&1
+          fi \
        && check_run "$scenario" "$dir/run.json" | tee "$dir.check.txt"; then
       :
     else

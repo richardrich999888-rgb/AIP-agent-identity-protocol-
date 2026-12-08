@@ -13,10 +13,14 @@
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
 
+use aip_moat::ports::{CollectorPublic, DecisionPointPublic};
 use aip_moat::protocol::encode_hex;
-use aip_moat::run::{run, AgentCommand, IssuedDecision, RunRecord, Scenario};
+use aip_moat::run::{
+    run, AgentCommand, IssuedDecision, PublicAnchors, RunRecord, Scenario, Trust, TrustMode,
+};
 use aip_moat::self_report::Finding;
-use aip_moat::verify::{verify_record, Mismatch};
+use aip_moat::separated::{COLLECTOR_PUBLIC_FILE, DP_PUBLIC_FILE};
+use aip_moat::verify::{verify_record, verify_record_under, Mismatch};
 use aip_reconcile::{ReasonCode, ReconciliationResult as R};
 
 fn agent() -> AgentCommand {
@@ -33,7 +37,20 @@ fn agent() -> AgentCommand {
     }
 }
 
+/// Separated trust (the default): decision point and collector each in
+/// their own `aip-moat` service process.
+fn separated() -> Trust {
+    Trust::Separated {
+        service_bin: PathBuf::from(env!("CARGO_BIN_EXE_aip-moat")),
+    }
+}
+
 fn live(scenario: Scenario) -> Option<RunRecord> {
+    live_with(scenario, &separated()).map(|(r, _)| r)
+}
+
+/// Run `scenario` under `trust`; returns the record and its directory.
+fn live_with(scenario: Scenario, trust: &Trust) -> Option<(RunRecord, PathBuf)> {
     let sources = [
         ("kernel tracepoints", ghost_demo::tracer_available()),
         (
@@ -48,13 +65,30 @@ fn live(scenario: Scenario) -> Option<RunRecord> {
             return None;
         }
     }
-    let dir = std::env::temp_dir().join(format!(
-        "aip-moat-test-{:?}-{}",
-        scenario,
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir()
+        .join(format!(
+            "aip-moat-test-{:?}-{:?}-{}",
+            scenario,
+            trust,
+            std::process::id()
+        ))
+        .with_extension("d");
     let _ = std::fs::remove_dir_all(&dir);
-    Some(run(scenario, &agent(), &dir).expect("live run"))
+    let r = run(scenario, &agent(), &dir, trust).expect("live run");
+    Some((r, dir))
+}
+
+/// The anchors the two services published themselves.
+fn published_anchors(dir: &std::path::Path) -> PublicAnchors {
+    let dp: DecisionPointPublic =
+        serde_json::from_slice(&std::fs::read(dir.join(DP_PUBLIC_FILE)).unwrap()).unwrap();
+    let c: CollectorPublic =
+        serde_json::from_slice(&std::fs::read(dir.join(COLLECTOR_PUBLIC_FILE)).unwrap()).unwrap();
+    PublicAnchors {
+        decision_points: dp.decision_points,
+        observers: c.observers,
+        agent_public_key: dp.agent_public_key,
+    }
 }
 
 fn results(r: &RunRecord) -> (Vec<R>, Vec<(String, R)>) {
@@ -372,4 +406,67 @@ fn m11_limit_a_substituted_payload_to_the_authorized_endpoint_is_not_detected() 
     );
     assert!(accused(&r).is_empty(), "{:?}", r.observation_verdicts);
     assert!(verify_record(&r).is_empty());
+}
+
+#[test]
+fn m12_three_processes_three_keys_and_the_published_keys_reproduce_every_verdict() {
+    let Some((r, dir)) = live_with(Scenario::Compromised, &separated()) else {
+        return;
+    };
+    let t = &r.trust;
+    assert_eq!(t.mode, TrustMode::Separated);
+    let (dp, c) = (t.decision_point_pid.unwrap(), t.collector_pid.unwrap());
+    assert!(
+        dp != c && dp != t.harness_pid && c != t.harness_pid,
+        "{t:?}"
+    );
+    // The decision point's key and the collector's key are distinct keys.
+    assert_ne!(r.anchors.decision_points[0].1, r.anchors.observers[0].2);
+    // The keys the services published are the keys the record carries, and
+    // every verdict reproduces under them alone.
+    let published = published_anchors(&dir);
+    assert_eq!(published, r.anchors);
+    assert!(verify_record_under(&r, &published).is_empty());
+    // The verdict pattern is the compromised pattern.
+    assert_eq!(accused(&r).len(), 2);
+}
+
+#[test]
+fn m13_a_record_carried_under_substituted_keys_does_not_verify_against_the_published_ones() {
+    let Some((r, dir)) = live_with(Scenario::Honest, &separated()) else {
+        return;
+    };
+    let published = published_anchors(&dir);
+    // A relay that swaps in its own decision-point key (to pass off its own
+    // signatures) is refused against the keys the service published.
+    let mut swapped = r.clone();
+    swapped.anchors.decision_points[0].1 = "11".repeat(32);
+    let m = verify_record_under(&swapped, &published);
+    assert!(m.contains(&Mismatch::AnchorsDiffer), "{m:?}");
+    // And verifying the honest record under a stranger's keys reproduces
+    // nothing it verified.
+    let mut stranger = published.clone();
+    stranger.decision_points[0].1 = "22".repeat(32);
+    let m = verify_record_under(&r, &stranger);
+    assert!(m.contains(&Mismatch::AnchorsDiffer), "{m:?}");
+    assert!(
+        m.iter().any(|x| matches!(x, Mismatch::Expectation { .. })),
+        "{m:?}"
+    );
+}
+
+#[test]
+fn m14_the_shared_mode_still_meets_the_same_patterns() {
+    for scenario in [Scenario::Honest, Scenario::Compromised] {
+        let Some((r, _)) = live_with(scenario, &Trust::Shared) else {
+            return;
+        };
+        assert_eq!(r.trust.mode, TrustMode::Shared);
+        assert_eq!(r.trust.decision_point_pid, None);
+        let (expected, _) = results(&r);
+        assert_eq!(expected, vec![R::VerifiedExecution; 4], "{scenario:?}");
+        let n = if scenario == Scenario::Honest { 0 } else { 2 };
+        assert_eq!(accused(&r).len(), n, "{scenario:?}");
+        assert!(verify_record(&r).is_empty());
+    }
 }

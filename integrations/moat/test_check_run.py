@@ -58,7 +58,7 @@ class CheckRun(unittest.TestCase):
                      [], ["Corroborated"])
         code, out = run_check("honest", rec)
         self.assertEqual(code, 0, out)
-        self.assertTrue(out.startswith("PASS honest"), out)
+        self.assertTrue(out.startswith("PASS honest [trust=shared]"), out)
 
     def test_a_record_sealed_before_actions_were_recorded_is_read_as_connects(self):
         # run1-run4 records: no action/target fields; remote only.
@@ -121,6 +121,20 @@ class CheckRun(unittest.TestCase):
         rec = record(FETCH + [verdict("submit_report", "net.send", V)], [], ["Corroborated"],
                      gt={"report_payload_sha256": ["aa"]}, decisions=decisions)
         self.assertEqual(run_check("payload-substituted", rec)[0], 1)
+
+    def test_separated_trust_must_name_three_distinct_processes(self):
+        exp = FETCH + [verdict("submit_report", "net.connect", V),
+                       verdict("submit_report", "net.send", V)]
+        rec = record(exp, [], ["Corroborated"])
+        rec["trust"] = {"mode": "separated", "harness_pid": 10, "decision_point_pid": 11,
+                        "collector_pid": 12}
+        code, out = run_check("honest", rec)
+        self.assertEqual(code, 0, out)
+        self.assertIn("trust=separated", out)
+        rec["trust"]["collector_pid"] = 10
+        self.assertEqual(run_check("honest", rec)[0], 1)
+        rec["trust"]["collector_pid"] = None
+        self.assertEqual(run_check("honest", rec)[0], 1)
 
     def test_an_unknown_scenario_fails_closed(self):
         rec = record(FETCH + [verdict("submit_report", "net.send", V)], [], ["Corroborated"])

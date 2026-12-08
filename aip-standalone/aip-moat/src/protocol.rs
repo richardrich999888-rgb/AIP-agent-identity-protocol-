@@ -8,7 +8,7 @@
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Longest control line accepted from the agent, in bytes.
 pub const MAX_LINE_BYTES: usize = 4096;
@@ -20,7 +20,8 @@ pub const MAX_PATH_BYTES: usize = 1024;
 /// The one effect an authorization request asks for. A closed set: each
 /// variant maps onto one action of the shared vocabulary
 /// (`aip_authorize::actions`), and nothing outside it is authorized.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RequestedAction {
     /// `ghost.net.connect.v1`: one outbound TCP connection.
     Connect(SocketAddrV4),

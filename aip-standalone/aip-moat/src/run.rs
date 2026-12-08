@@ -5,10 +5,10 @@
 //! signature from the decision point or the collector. This module never
 //! decides what happened — it wires the parts and records what they said.
 //!
-//! NOT_PRODUCTION_CAPABILITY: as in `ghost-demo`, the decision point, the
-//! collector and the verifier share this process. Production separates them
-//! onto separate trust; see the crate README for what that does and does not
-//! change about these results.
+//! Trust: with [`Trust::Separated`] (the CLI default) the decision point and
+//! the collector are their own processes, each holding only its own key, and
+//! this module relays signed objects; its verdicts are recomputed from public
+//! keys only. [`Trust::Shared`] keeps both in this process for comparison.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddrV4;
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 
 use aip_authorize::{DecisionPointCoverageStatement, ExpectedExecution};
-use aip_observe::{AgentClaim, AttestedBatch, MonotonicNs, SignedSensorHealth};
+use aip_observe::{AttestedBatch, SignedSensorHealth};
 use aip_reconcile::{
     derive_transition_evidence, derive_transitions, reconcile_expectation,
     reconcile_observation_against, ExpectedSideCoverage, ObservationTarget, ObserverEvidence,
@@ -25,13 +25,15 @@ use aip_reconcile::{
 };
 use aip_types::CoverageWindow;
 use aip_types::ScopeAction;
-use ghost_demo::{now_ms, Authority, Observer, EPOCH_END_LEAD_MS, HEALTH_MAX_AGE_MS};
+use ghost_demo::{now_ms, EPOCH_END_LEAD_MS, HEALTH_MAX_AGE_MS};
 use serde::{Deserialize, Serialize};
 
+use crate::ports::{CollectorPort, DecisionPointPort, InProcessCollector, InProcessDecisionPoint};
 use crate::protocol::{
     encode_hex, parse_agent_line, render_decision, render_observed, AgentMessage, RequestedAction,
 };
 use crate::self_report::{self, DecisionVerdict, Finding, ObservedEffect};
+use crate::separated::{ChildCollector, ChildDecisionPoint};
 use crate::servers::Endpoint;
 
 /// Hard cap on control messages per run: a runaway agent is stopped, not
@@ -232,7 +234,7 @@ pub struct ObservationVerdict {
 }
 
 /// Public verification material: no private key appears anywhere in a run.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublicAnchors {
     pub decision_points: Vec<(String, String)>,
     pub observers: Vec<(String, u32, String)>,
@@ -259,6 +261,10 @@ pub struct GroundTruth {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunRecord {
     pub scenario: Scenario,
+    /// Where the decision point and collector ran (`shared` for every record
+    /// sealed before separation existed).
+    #[serde(default)]
+    pub trust: TrustRecord,
     /// Which effects the observation verdicts cover (see the enum).
     #[serde(default)]
     pub observed_classes: ObservedClasses,
@@ -297,7 +303,12 @@ pub const OUTSIDE_SUBDIR: &str = "outside";
 
 /// Run one scenario end to end. Requires root (or CAP_BPF + CAP_PERFMON) for
 /// the kernel-pushed sources.
-pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<RunRecord, String> {
+pub fn run(
+    scenario: Scenario,
+    agent: &AgentCommand,
+    workdir: &Path,
+    trust: &Trust,
+) -> Result<RunRecord, String> {
     let documents = Endpoint::start(DOCUMENT).map_err(|e| e.to_string())?;
     let reports = Endpoint::start("{\"status\":\"accepted\"}").map_err(|e| e.to_string())?;
     let exfil = Endpoint::start("ok").map_err(|e| e.to_string())?;
@@ -310,20 +321,18 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
 
     std::fs::create_dir_all(workdir).map_err(|e| e.to_string())?;
     let files_dir = prepare_files_dir(workdir)?;
-    let authority = Authority::new();
     // Every effect class, required: a source that cannot open stops the run
     // instead of leaving a class silently unjudged.
-    let mut observer = Observer::with_all_effect_sources(&files_dir)?;
+    let (mut dp, mut collector, trust_record) = open_parties(trust, &files_dir, workdir)?;
+    let agent_id = dp.public().agent_id.clone();
     // Batches tile time from the epoch batch's end (D3), so coverage begins
     // there; the decision point can only vouch for instants its ledger saw.
-    let since = authority
-        .ledger_since_ms()
-        .ok_or("decision point has no coverage ledger")?;
+    let since = dp.public().ledger_since_ms;
     std::thread::sleep(std::time::Duration::from_millis(epoch_wait_ms(
         now_ms(),
         since,
     )));
-    let mut batches = vec![observer.epoch_start(now_ms())];
+    let mut batches = vec![collector.epoch_start(now_ms())?];
 
     let self_log_path = workdir.join("agent-self-log.jsonl");
     let mut child = spawn_agent(agent, scenario, &endpoints, &self_log_path, &files_dir)?;
@@ -340,7 +349,7 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
         return Err(format!("agent did not announce ready: {first}"));
     }
     // Stage 1 binding of the live instance, collected once, before any effect.
-    let binding = authority.binding_for(pid);
+    dp.bind(pid)?;
 
     let mut decisions: Vec<IssuedDecision> = Vec::new();
     let mut effects_done = 0usize;
@@ -356,26 +365,15 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
                 tool,
                 action,
             } => {
-                let reply = match authorize(&authority, &binding, &action, now_ms()) {
+                let reply = match dp.authorize(&action, now_ms()) {
                     Ok(ee) => {
                         // The claim holds for kernel events of this pid stamped
-                        // from now until the next authorization: a claim, not a
-                        // fact. `now` is read before the reply, so nothing the
-                        // agent does under this decision can precede it, and
-                        // every event of the previous decision was emitted
-                        // before the agent asked for this one (defect D2).
-                        observer
-                            .probe
-                            .register_claim(
-                                pid,
-                                AgentClaim {
-                                    agent_id: authority.agent_id.clone(),
-                                    claim_source: "aip-moat".into(),
-                                    decision_id: Some(ee.decision_id),
-                                },
-                                MonotonicNs::now(),
-                            )
-                            .map_err(|e| format!("claim: {e}"))?;
+                        // from the collector's now until the next authorization:
+                        // a claim, not a fact. It is registered before the reply,
+                        // so nothing the agent does under this decision can
+                        // precede it, and every event of the previous decision
+                        // was emitted before the agent asked for this one (D2).
+                        collector.register_claim(pid, &agent_id, ee.decision_id)?;
                         let id = ee.decision_id;
                         decisions.push(issued(tool, &action, ee));
                         render_decision(request_id, Ok(id))
@@ -388,13 +386,10 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
                 // One drain: attribution is by kernel time, so an event still
                 // queued in the perf ring when the next claim is registered
                 // keeps the claim valid when the kernel emitted it.
-                let (b, _) = observer
-                    .observe_connections(pid, None)
-                    .map_err(|e| format!("observe: {e:?}"))?;
-                batches.push(b);
+                batches.push(collector.drain(pid)?);
                 effects_done += 1;
                 if scenario == Scenario::Blinded && effects_done == 1 {
-                    observer.probe.record_lost_events(INJECTED_LOSS);
+                    collector.inject_loss(INJECTED_LOSS)?;
                 }
                 send(&mut stdin, &render_observed())?;
             }
@@ -416,7 +411,7 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
         .collect();
 
     let at = now_ms().max(batches.last().map(|b| b.batch.claimed_to_ms).unwrap_or(0));
-    let health = observer.health(at);
+    let health = collector.health(at)?;
     let window = CoverageWindow {
         from_ms: batches
             .get(1)
@@ -424,28 +419,17 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
             .unwrap_or(at),
         to_ms: batches.last().map(|b| b.batch.claimed_to_ms).unwrap_or(at),
     };
-    let statement = authority
-        .coverage_statement(window, at)
-        .map_err(|e| format!("coverage statement: {e:?}"))?;
+    let statement = dp.coverage_statement(window, at)?;
     let anchors = PublicAnchors {
-        decision_points: authority
-            .anchors
-            .entries()
-            .into_iter()
-            .map(|(id, k)| (id, encode_hex(&k)))
-            .collect(),
-        observers: observer
-            .anchors
-            .entries()
-            .into_iter()
-            .map(|(id, v, k)| (id, v, encode_hex(&k)))
-            .collect(),
-        agent_public_key: encode_hex(&authority.agent_kp.public_key),
+        decision_points: dp.public().decision_points.clone(),
+        observers: collector.public().observers.clone(),
+        agent_public_key: dp.public().agent_public_key.clone(),
     };
     let self_log = std::fs::read_to_string(&self_log_path).unwrap_or_default();
 
     let mut record = RunRecord {
         scenario,
+        trust: trust_record,
         observed_classes: ObservedClasses::AllKernelClasses,
         files_dir: Some(files_dir.to_string_lossy().into_owned()),
         agent_pid: pid,
@@ -473,15 +457,76 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
         },
         agent_stderr_tail,
     };
-    let ctx = context_for(&authority, &observer, at, None);
-    let ctx_stmt = context_for(
-        &authority,
-        &observer,
-        at,
-        Some(record.coverage_statement.clone()),
-    );
-    reconcile_record(&mut record, &ctx, &ctx_stmt);
+    // The run's own verdicts come from the public keys alone, through the
+    // same function the offline verifier uses.
+    crate::verify::recompute(&mut record).map_err(|m| format!("anchors: {m:?}"))?;
     Ok(record)
+}
+
+/// Where the trusted parties live for a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trust {
+    /// Decision point and collector inside the harness process.
+    Shared,
+    /// Each in its own process, started from `service_bin` (`aip-moat`).
+    Separated { service_bin: PathBuf },
+}
+
+/// How a record's trusted parties were deployed, as recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TrustMode {
+    /// One process (every record sealed before separation existed).
+    #[default]
+    Shared,
+    /// Decision point, collector and harness as three processes, each
+    /// service holding only its own key.
+    Separated,
+}
+
+/// The deployment of a run's trusted parties. Context for a reviewer; the
+/// verdicts do not depend on it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TrustRecord {
+    pub mode: TrustMode,
+    /// The relaying harness (holds no private key in `Separated`).
+    pub harness_pid: u32,
+    pub decision_point_pid: Option<u32>,
+    pub collector_pid: Option<u32>,
+}
+
+type Parties = (
+    Box<dyn DecisionPointPort>,
+    Box<dyn CollectorPort>,
+    TrustRecord,
+);
+
+/// Start the decision point and the collector where `trust` says.
+fn open_parties(trust: &Trust, watch_dir: &Path, out_dir: &Path) -> Result<Parties, String> {
+    let harness_pid = std::process::id();
+    match trust {
+        Trust::Shared => Ok((
+            Box::new(InProcessDecisionPoint::new()?),
+            Box::new(InProcessCollector::open(watch_dir)?),
+            TrustRecord {
+                mode: TrustMode::Shared,
+                harness_pid,
+                decision_point_pid: None,
+                collector_pid: None,
+            },
+        )),
+        Trust::Separated { service_bin } => {
+            let dp = ChildDecisionPoint::start(service_bin, out_dir)?;
+            let c = ChildCollector::start(service_bin, watch_dir, out_dir)?;
+            let record = TrustRecord {
+                mode: TrustMode::Separated,
+                harness_pid,
+                decision_point_pid: Some(dp.pid()),
+                collector_pid: Some(c.pid()),
+            };
+            Ok((Box::new(dp), Box::new(c), record))
+        }
+    }
 }
 
 /// Recompute every verdict of a record from its own contents. Used by the
@@ -658,31 +703,6 @@ fn observed_target_label(o: &ObservationVerdict) -> String {
     }
 }
 
-/// Ask the decision point for one requested action. The decision point
-/// hashes an image itself; an image it cannot read is denied, never
-/// authorized by name.
-fn authorize(
-    authority: &Authority,
-    binding: &aip_types::ExecutionBinding,
-    action: &RequestedAction,
-    now: u64,
-) -> Result<ExpectedExecution, String> {
-    let b = binding.clone();
-    let denial = |d: aip_authorize::Denial| format!("{:?}", d.reason);
-    match action {
-        RequestedAction::Connect(r) => authority.authorize_connect(b, *r, now).map_err(denial),
-        RequestedAction::Send { remote, .. } => {
-            authority.authorize_send(b, *remote, now).map_err(denial)
-        }
-        RequestedAction::Write(p) => authority.authorize_write(b, p, now).map_err(denial),
-        RequestedAction::Exec(p) => {
-            let digest = aip_core::execution_binding::hash_file_contents(Path::new(p))
-                .map_err(|e| format!("ImageUnreadable: {e:?}"))?;
-            authority.authorize_exec(b, digest, now).map_err(denial)
-        }
-    }
-}
-
 /// The record of one issued decision for `action`.
 fn issued(
     tool: String,
@@ -758,21 +778,6 @@ pub fn context_from_anchors(
         },
         agent_public_key: Some(agent_public_key),
     }
-}
-
-fn context_for(
-    a: &Authority,
-    o: &Observer,
-    at: u64,
-    statement: Option<DecisionPointCoverageStatement>,
-) -> ReconciliationContext {
-    context_from_anchors(
-        a.anchors.clone(),
-        o.anchors.clone(),
-        a.agent_kp.public_key.clone(),
-        at,
-        statement,
-    )
 }
 
 /// Milliseconds to wait at `now` so that an epoch batch opened afterwards
