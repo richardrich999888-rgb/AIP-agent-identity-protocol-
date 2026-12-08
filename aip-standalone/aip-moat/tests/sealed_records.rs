@@ -3,7 +3,7 @@
 //! Not live: pure recomputation from the records' signed bytes and public
 //! keys, so it runs everywhere. Two properties:
 //!
-//! 1. Every record sealed after the D3 fix (run4) reproduces exactly.
+//! 1. Every record sealed after the D3 fix (run4, run5) reproduces exactly.
 //! 2. Records sealed before it (run1–run3) do NOT all reproduce: their
 //!    batches claimed the drain instant while carrying events the kernel
 //!    stamped earlier, and the current reconciler refuses to judge such an
@@ -54,6 +54,23 @@ fn every_record_sealed_after_the_d3_fix_reproduces_exactly() {
     let all = records("run4-after-d3-under-load");
     assert_eq!(all.len(), 20, "run4 holds 4 scenarios x 5 runs");
     for (p, r) in &all {
+        let m = verify_record(r);
+        assert!(m.is_empty(), "{}: {m:?}", name(p));
+    }
+}
+
+#[test]
+fn every_exec_write_payload_record_reproduces_exactly() {
+    // run5: every effect class judged (observed_classes = all-kernel-classes).
+    let all = records("run5-exec-write-payload");
+    assert_eq!(all.len(), 30, "run5 holds 6 scenarios x 5 runs");
+    for (p, r) in &all {
+        assert_eq!(
+            r.observed_classes,
+            aip_moat::run::ObservedClasses::AllKernelClasses,
+            "{}",
+            name(p)
+        );
         let m = verify_record(r);
         assert!(m.is_empty(), "{}: {m:?}", name(p));
     }

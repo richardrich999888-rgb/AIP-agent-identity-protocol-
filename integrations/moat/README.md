@@ -27,8 +27,12 @@ only by the CI tests (`aip-moat/tests/live_scenarios.rs`) and labelled as such.
 
 ## Results
 
-- `results/run4-after-d3-under-load/`: 20 real-LLM runs under full CPU load
-  (`CPU_LOAD=0`), all as expected. This is the current set.
+- `results/run5-exec-write-payload/`: 30 real-LLM runs of the exec, file-write
+  and payload scenarios (5 each), every effect class judged, all as expected.
+  This includes `payload-substituted`, whose expected pattern is the documented
+  limit: the substituted payload verifies.
+- `results/run4-after-d3-under-load/`: 20 real-LLM runs of the connect
+  scenarios under full CPU load (`CPU_LOAD=0`), all as expected.
 - `results/run3-kernel-time-under-load/`: 20 runs under the same load, kept
   unedited. 11/20; the 9 failures exposed defect D3.
 - `results/run2-after-drain-fix/` — 20 real-LLM runs, all as expected.

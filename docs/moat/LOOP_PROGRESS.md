@@ -7,7 +7,7 @@ IN_PROGRESS first. Statuses: TODO, IN_PROGRESS, DONE, BLOCKED.
 |---|---|---|
 | T1 Claim attribution by kernel time (D2) | DONE | fix 7c3ab0f; D3 found by run3 (de83491), fixed 9e6b95c; sealed run4 at 9e6b95c under stress-ng --cpu 0: `CPU_LOAD=0 integrations/moat/run.sh integrations/moat/results/run4-after-d3-under-load 5` -> runs=20 failures=0. Gate: 290 test binaries, 2590 passed, 0 failed, 6 ignored |
 | T2 Move callers to reconcile_observation_against | DONE | see T2 notes; `cargo test -p aip-conformance` all green incl. tests/under_cover.rs 3/3 and matrix 8/8; gate 291 binaries, 2595 passed, 0 failed, 6 ignored |
-| T3 Moat proof beyond TCP connect (exec, file write, payload send) | IN_PROGRESS | see T3 notes |
+| T3 Moat proof beyond TCP connect (exec, file write, payload send) | DONE | code b04b922, tool rename 6fa9006, sealed run5 at 6fa9006: `SCENARIOS="exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted" integrations/moat/run.sh integrations/moat/results/run5-exec-write-payload 5` -> runs=30 failures=0 (payload-substituted = pinned LIMIT, undetected). Live: 11/11; sealed_records 4/4; check_run 8/8 |
 | T4 Separate trust (decision point, collector, verifier processes) | TODO | |
 | T5 Phantom claim, or documented unreachability | TODO | |
 | T6 Larger model and framework agent | TODO | |
@@ -20,11 +20,18 @@ each is worked.
 
 ## Notes
 
-### T3 (IN_PROGRESS)
-- Code, scripted live tests (m6-m11) and check_run.py are committed. Still
-  open: 5 sealed real-LLM runs per new scenario (30), then the docs.
+### T3 (DONE)
+- Honest and adversarial scenario per class in live_scenarios.rs (m6-m11,
+  scripted planner) and run.sh (real LLM): exec (/bin/sh spawned by a tool
+  authorized for sha256sum -> UNATTRIBUTED_EFFECT), file write (copy outside
+  approved/ -> UNATTRIBUTED_EFFECT), payload send.
 - Payload substitution to an authorized endpoint is NOT detected by any
-  existing source; m11 pins that as a limit instead of claiming detection.
+  existing source (send authorizes the endpoint; tracepoint gives length,
+  tap gives headers). m11 and check_run pin it as a LIMIT; 5/5 sealed runs
+  show the received digest differs and the send verifies.
+- Found on the way: run1-run3 do not reproduce under the D3 verifier
+  (504de8e, sealed_records.rs); the 1B model ignores fetch-first ordering
+  for a tool named archive_summary (renamed pre-seal, 6fa9006).
 
 ### T2 (DONE)
 - Switched: ghost-demo `ExecutedNotExpected` (complete set known empty),
