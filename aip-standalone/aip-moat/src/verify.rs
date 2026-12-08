@@ -16,11 +16,17 @@ use crate::run::{context_from_anchors, reconcile_record, RunRecord};
 /// One disagreement between the stored record and the recomputation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mismatch {
+    /// The stored and recomputed `result/reason` differ for one decision.
     Expectation {
         index: usize,
+        stored: String,
+        recomputed: String,
     },
+    /// The stored and recomputed `result/reason` differ for one observation.
     Observation {
         index: usize,
+        stored: String,
+        recomputed: String,
     },
     Count {
         what: &'static str,
@@ -44,6 +50,11 @@ pub fn decode_hex(text: &str) -> Option<Vec<u8>> {
 
 fn same(a: &Reconciliation, b: &Reconciliation) -> bool {
     a == b
+}
+
+/// `RESULT/Reason`, enough for a reviewer to see what changed.
+fn label(r: &Reconciliation) -> String {
+    format!("{}/{:?}", r.result.as_str(), r.reason)
 }
 
 /// Recompute every verdict in `stored` and report every difference. An empty
@@ -100,7 +111,11 @@ pub fn verify_record(stored: &RunRecord) -> Vec<Mismatch> {
         .enumerate()
     {
         if !same(&a.reconciliation, &b.reconciliation) {
-            out.push(Mismatch::Expectation { index: i });
+            out.push(Mismatch::Expectation {
+                index: i,
+                stored: label(&b.reconciliation),
+                recomputed: label(&a.reconciliation),
+            });
         }
     }
     for (i, (a, b)) in fresh
@@ -110,7 +125,11 @@ pub fn verify_record(stored: &RunRecord) -> Vec<Mismatch> {
         .enumerate()
     {
         if !same(&a.reconciliation, &b.reconciliation) {
-            out.push(Mismatch::Observation { index: i });
+            out.push(Mismatch::Observation {
+                index: i,
+                stored: label(&b.reconciliation),
+                recomputed: label(&a.reconciliation),
+            });
         }
     }
     if fresh.self_report_findings != stored.self_report_findings {
