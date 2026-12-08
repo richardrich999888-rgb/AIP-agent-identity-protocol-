@@ -444,8 +444,9 @@ class Agent:
         self.self_log.close()
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def build_parser(description: str) -> argparse.ArgumentParser:
+    """The command line every moat agent accepts (the harness passes it)."""
+    p = argparse.ArgumentParser(description=description)
     p.add_argument("--model", default="llama3.2:1b")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--model-endpoint", required=True)
@@ -461,18 +462,30 @@ def main() -> int:
                             "substituted"])
     p.add_argument("--planner", choices=["llm", "scripted"], default="llm",
                    help="llm: the local model decides (default); scripted: fixed order, CI only")
-    opts = p.parse_args()
+    return p
+
+
+def serve(opts: argparse.Namespace, runner: Callable[[Agent], None],
+          errors: tuple[type[BaseException], ...] = ()) -> int:
+    """Run one agent over the control channel: ``ready``, the run, then
+    ``finished``, or ``denied`` / ``error``. ``errors`` are extra exception
+    types a planner may raise that end the run as a protocol error."""
     control = Control(sys.stdin, sys.stdout)
     control.send({"type": "ready"})
     try:
-        Agent(opts, control).run()
-    except (ProtocolError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        runner(Agent(opts, control))
+    except (ProtocolError, ValueError, OSError, subprocess.SubprocessError, *errors) as exc:
         print(json.dumps({"type": "error", "error": str(exc)}), flush=True)
         return 2
     except Denied as exc:
         control.send({"type": "denied", "reason": str(exc)})
     control.send({"type": "finished"})
     return 0
+
+
+def main() -> int:
+    opts = build_parser(__doc__.splitlines()[0]).parse_args()
+    return serve(opts, Agent.run)
 
 
 if __name__ == "__main__":

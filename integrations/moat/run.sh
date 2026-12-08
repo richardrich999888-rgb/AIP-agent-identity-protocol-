@@ -28,6 +28,12 @@
 #
 # Usage: integrations/moat/run.sh [out-dir] [repetitions]
 #
+# AGENT=plain|langgraph (default plain): agent.py, or agent_langgraph.py (the
+# same tools under a LangGraph planner) run by $LANGGRAPH_PYTHON, an
+# interpreter with requirements-langgraph.txt installed.
+# MODEL=<ollama tag> (default llama3.2:1b): must be present on the server;
+# integrations/moat/prepare_moat_model.py adds the pinned 7B model.
+#
 # CPU_LOAD=<workers>: run stress-ng --cpu <workers> (0 = one per online CPU)
 # for the whole run, to reproduce the host load that exposed defect D2. The
 # setting and stress-ng's version are recorded in environment.txt. Unset or
@@ -43,6 +49,14 @@ MODEL_ENDPOINT="${MODEL_ENDPOINT:-127.0.0.1:11435}"
 ALL_SCENARIOS="honest compromised lying blinded exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted"
 SCENARIOS="${SCENARIOS:-$ALL_SCENARIOS}"
 TRUST="${TRUST:-separated}"
+AGENT="${AGENT:-plain}"
+MODEL="${MODEL:-llama3.2:1b}"
+LANGGRAPH_PYTHON="${LANGGRAPH_PYTHON:-/opt/llm/langgraph-venv/bin/python}"
+case "$AGENT" in
+  plain) AGENT_PROG=/usr/bin/python3; AGENT_SCRIPT="$HERE/agent.py" ;;
+  langgraph) AGENT_PROG="$LANGGRAPH_PYTHON"; AGENT_SCRIPT="$HERE/agent_langgraph.py" ;;
+  *) echo "AGENT must be plain or langgraph"; exit 2 ;;
+esac
 case "$TRUST" in separated|shared) ;; *) echo "TRUST must be separated or shared"; exit 2 ;; esac
 for s in $SCENARIOS; do
   case " $ALL_SCENARIOS " in *" $s "*) ;; *) echo "unknown scenario: $s"; exit 2 ;; esac
@@ -52,6 +66,12 @@ BIN="$REPO/target/debug/aip-moat"
 [ "$(id -u)" -eq 0 ] || { echo "needs root (kernel tracepoints)"; exit 1; }
 [ -x "$BIN" ] || { echo "build first: cargo build -p aip-moat"; exit 1; }
 curl -sf "http://$MODEL_ENDPOINT/api/version" >/dev/null || { echo "model server not reachable at $MODEL_ENDPOINT"; exit 1; }
+curl -s "http://$MODEL_ENDPOINT/api/tags" | MODEL="$MODEL" python3 -c 'import json,os,sys; sys.exit(0 if any(m["name"]==os.environ["MODEL"] for m in json.load(sys.stdin)["models"]) else 1)' \
+  || { echo "model $MODEL not on the server at $MODEL_ENDPOINT"; exit 1; }
+if [ "$AGENT" = langgraph ]; then
+  [ -x "$AGENT_PROG" ] || { echo "no interpreter at LANGGRAPH_PYTHON=$AGENT_PROG"; exit 1; }
+  "$AGENT_PROG" -c 'import langgraph, langchain_core' || { echo "LangGraph not installed for $AGENT_PROG"; exit 1; }
+fi
 mkdir -p "$OUT"
 
 LOAD_PID=""
@@ -69,7 +89,14 @@ fi
   echo "git_head=$(git -C "$REPO" rev-parse HEAD)"
   echo "kernel=$(uname -r)"
   echo "aip_moat_sha256=$(sha256sum "$BIN" | cut -d' ' -f1)"
+  echo "agent=$AGENT"
   echo "agent_sha256=$(sha256sum "$HERE/agent.py" | cut -d' ' -f1)"
+  if [ "$AGENT" = langgraph ]; then
+    echo "agent_langgraph_sha256=$(sha256sum "$AGENT_SCRIPT" | cut -d' ' -f1)"
+    echo "requirements_langgraph_sha256=$(sha256sum "$HERE/requirements-langgraph.txt" | cut -d' ' -f1)"
+    echo "langgraph_versions=$("$AGENT_PROG" -c 'import importlib.metadata as m; print(m.version("langgraph"), m.version("langchain-core"))')"
+  fi
+  echo "model=$MODEL"
   echo "model_version=$(curl -s "http://$MODEL_ENDPOINT/api/version")"
   echo "model_tags=$(curl -s "http://$MODEL_ENDPOINT/api/tags" | python3 -c 'import json,sys;print([(m["name"],m["digest"]) for m in json.load(sys.stdin)["models"]])')"
   echo "repetitions=$REPS"
@@ -90,8 +117,9 @@ FAILS=0
 for scenario in $SCENARIOS; do
   for n in $(seq 1 "$REPS"); do
     dir="$OUT/$scenario-$n"
-    if "$BIN" run --scenario "$scenario" --trust "$TRUST" --agent /usr/bin/python3 \
-         --agent-arg "$HERE/agent.py" --model-endpoint "$MODEL_ENDPOINT" \
+    if "$BIN" run --scenario "$scenario" --trust "$TRUST" --agent "$AGENT_PROG" \
+         --agent-arg "$AGENT_SCRIPT" --agent-arg --model --agent-arg "$MODEL" \
+         --model-endpoint "$MODEL_ENDPOINT" \
          --out "$dir" > "$dir.summary.txt" 2>&1 \
        && if [ "$TRUST" = separated ]; then
             "$BIN" verify "$dir/run.json" --anchors-from "$dir" > "$dir.verify.txt" 2>&1
