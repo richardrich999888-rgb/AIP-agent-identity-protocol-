@@ -1499,6 +1499,12 @@ pub fn reconcile_expectation(
 /// `UNATTRIBUTED_EFFECT` only when a decision point has attested the
 /// complete set of expectations for the claimed agent over the window and
 /// the observation's claim is not among them.
+///
+/// Claim-only: when the claim names a listed decision, this defers to it
+/// (`ExpectationExistsForObservation`) without checking that the decision
+/// authorizes the observed action, so an effect made under cover of an
+/// authorized call is never reported here. A caller that holds the signed
+/// expectations must use [`reconcile_observation_against`].
 pub fn reconcile_observation(
     observer: &ObserverEvidence,
     target: ObservationTarget,

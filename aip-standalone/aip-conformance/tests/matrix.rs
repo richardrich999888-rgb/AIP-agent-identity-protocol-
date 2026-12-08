@@ -65,24 +65,24 @@ fn every_witness_naming_a_test_in_this_crate_names_one_that_exists() {
 
     let m = ConformanceMatrix::build();
     for c in &m.cells {
-        let Some((_, after)) = c.witness.split_once("aip-conformance/tests/") else {
-            continue;
-        };
-        let Some((_, func)) = after.split_once("::") else {
-            panic!(
-                "{} {} cites this crate without naming a function: {:?}",
+        // Every citation of this crate's tests, not only the first.
+        for after in c.witness.split("aip-conformance/tests/").skip(1) {
+            let Some((_, func)) = after.split_once("::") else {
+                panic!(
+                    "{} {} cites this crate without naming a function: {:?}",
+                    c.domain.as_str(),
+                    c.invariant_id,
+                    c.witness
+                );
+            };
+            let func = func.split([' ', ';']).next().unwrap_or(func);
+            assert!(
+                names.contains(func),
+                "{} {} cites `{func}`, which does not exist in this crate's tests",
                 c.domain.as_str(),
-                c.invariant_id,
-                c.witness
+                c.invariant_id
             );
-        };
-        let func = func.split(' ').next().unwrap_or(func);
-        assert!(
-            names.contains(func),
-            "{} {} cites `{func}`, which does not exist in this crate's tests",
-            c.domain.as_str(),
-            c.invariant_id
-        );
+        }
     }
 }
 
@@ -236,4 +236,22 @@ fn the_artifact_reports_its_own_double_counting() {
         InvariantCode::ALL.len() * 2
     );
     assert_eq!(Domain::distinct_crates().len(), 5);
+}
+
+/// The under-cover case (an effect hidden inside an authorized call) is part
+/// of I07 for every domain: the shared engine decides it, and the matrix
+/// cites the conformance test that pins it.
+#[test]
+fn every_attribution_cell_cites_the_under_cover_case() {
+    let m = ConformanceMatrix::build();
+    for d in Domain::ALL {
+        let c = m.get(d, InvariantCode::Attribution).expect("total matrix");
+        assert!(
+            c.witness
+                .contains("i07_an_effect_under_cover_of_an_authorized_call_is_unattributed"),
+            "{} I07 does not cite the under-cover case: {:?}",
+            d.as_str(),
+            c.witness
+        );
+    }
 }

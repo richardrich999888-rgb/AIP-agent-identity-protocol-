@@ -296,14 +296,14 @@ fn attribution_cell(d: Domain) -> (Conformance, EvidenceClass, &'static str, &'s
         (
             Conformance::Satisfied,
             EvidenceClass::TestProven,
-            "aip-conformance/tests/universal.rs::i07_an_unknown_expected_side_never_becomes_an_accusation",
+            "aip-conformance/tests/universal.rs::i07_an_unknown_expected_side_never_becomes_an_accusation; aip-conformance/tests/under_cover.rs::i07_an_effect_under_cover_of_an_authorized_call_is_unattributed (shared engine)",
             "the domain's top evidence tier is a physical effect; no implemented mechanism observes one, so attribution stops below it (ADR-011)",
         )
     } else {
         (
             Conformance::Satisfied,
             EvidenceClass::ExecutionProven,
-            "aip-reconcile: reconcile_observation; aip-enterprise/tests/integration.rs local effect",
+            "aip-conformance/tests/under_cover.rs::i07_an_effect_under_cover_of_an_authorized_call_is_unattributed (aip-reconcile: reconcile_observation_against; live: aip-moat/tests/live_scenarios.rs m2); aip-enterprise/tests/integration.rs local effect",
             "",
         )
     }

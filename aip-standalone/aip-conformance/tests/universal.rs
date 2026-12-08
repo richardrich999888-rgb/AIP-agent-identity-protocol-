@@ -283,7 +283,7 @@ fn i09_cannot_prove_is_the_default_and_strength_follows_result_kind() {
         expected_side: aip_reconcile::ExpectedSideCoverage::Unknown,
         agent_public_key: None,
     };
-    let r = aip_reconcile::reconcile_observation(
+    let r = aip_reconcile::reconcile_observation_against(
         &aip_reconcile::ObserverEvidence {
             batches: vec![],
             health: health_for_a_fresh_collector(),
@@ -292,6 +292,8 @@ fn i09_cannot_prove_is_the_default_and_strength_follows_result_kind() {
             batch_sequence: aip_reconcile::ObserverSequence(1),
             index: 0,
         },
+        // No decision exists in this fixture: the complete set is empty.
+        &[],
         &ctx,
     );
     assert_eq!(r.result, aip_reconcile::ReconciliationResult::CannotProve);
@@ -449,7 +451,28 @@ fn i07_an_unknown_expected_side_never_becomes_an_accusation() {
         expected_side: aip_reconcile::ExpectedSideCoverage::Unknown,
         agent_public_key: None,
     };
-    let r = aip_reconcile::reconcile_observation(
+    let r = aip_reconcile::reconcile_observation_against(
+        &aip_reconcile::ObserverEvidence {
+            batches: vec![],
+            health: health_for_a_fresh_collector(),
+        },
+        aip_reconcile::ObservationTarget::Observation {
+            batch_sequence: aip_reconcile::ObserverSequence(1),
+            index: 0,
+        },
+        // No decision exists in this fixture: the complete set is empty.
+        &[],
+        &ctx,
+    );
+    assert_eq!(r.result, aip_reconcile::ReconciliationResult::CannotProve);
+    assert_ne!(
+        r.result,
+        aip_reconcile::ReconciliationResult::UnattributedEffect,
+        "insufficient evidence must never become an accusation"
+    );
+    // The claim-only entry point remains public for callers that hold no
+    // expectation set; the same floor must hold there.
+    let claim_only = aip_reconcile::reconcile_observation(
         &aip_reconcile::ObserverEvidence {
             batches: vec![],
             health: health_for_a_fresh_collector(),
@@ -460,11 +483,9 @@ fn i07_an_unknown_expected_side_never_becomes_an_accusation() {
         },
         &ctx,
     );
-    assert_eq!(r.result, aip_reconcile::ReconciliationResult::CannotProve);
-    assert_ne!(
-        r.result,
-        aip_reconcile::ReconciliationResult::UnattributedEffect,
-        "insufficient evidence must never become an accusation"
+    assert_eq!(
+        claim_only.result,
+        aip_reconcile::ReconciliationResult::CannotProve
     );
 }
 
@@ -533,7 +554,7 @@ fn i10_a_warrant_refuses_a_verdict_the_engine_did_not_draw() {
         expected_side: aip_reconcile::ExpectedSideCoverage::Unknown,
         agent_public_key: None,
     };
-    let engine = aip_reconcile::reconcile_observation(
+    let engine = aip_reconcile::reconcile_observation_against(
         &aip_reconcile::ObserverEvidence {
             batches: vec![],
             health: health_for_a_fresh_collector(),
@@ -542,6 +563,8 @@ fn i10_a_warrant_refuses_a_verdict_the_engine_did_not_draw() {
             batch_sequence: aip_reconcile::ObserverSequence(1),
             index: 0,
         },
+        // No decision exists in this fixture: the complete set is empty.
+        &[],
         &ctx,
     );
     let back: aip_reconcile::Reconciliation =

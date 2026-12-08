@@ -5,10 +5,10 @@
 
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 
-use aip_authorize::{DecisionPointTrustAnchors, DenialReason};
+use aip_authorize::{DecisionPointTrustAnchors, DenialReason, ExpectedExecution};
 use aip_observe::AgentClaim;
 use aip_reconcile::{
-    reconcile_observation, ExpectedSideCoverage, ObservationTarget, ObserverEvidence,
+    reconcile_observation_against, ExpectedSideCoverage, ObservationTarget, ObserverEvidence,
     ObserverSequence, ReasonCode, ReconciliationContext, ReconciliationResult,
 };
 use aip_types::CoverageWindow;
@@ -27,6 +27,8 @@ struct Run {
     at: u64,
     remote: SocketAddrV4,
     pid: u32,
+    /// Every decision issued in the run: the complete expected set.
+    expected: Vec<ExpectedExecution>,
     _agent: Agent,
 }
 
@@ -38,15 +40,18 @@ fn v4(l: &TcpListener) -> SocketAddrV4 {
 }
 
 /// A real agent connects; `decide` may issue a decision for its binding
-/// first (and returns the id the agent's claim should carry).
-fn observed(decide: impl FnOnce(&Authority, u32, SocketAddrV4, u64) -> Option<[u8; 16]>) -> Run {
+/// first (and returns it; the agent's claim carries its id).
+fn observed(
+    decide: impl FnOnce(&Authority, u32, SocketAddrV4, u64) -> Option<ExpectedExecution>,
+) -> Run {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let remote = v4(&listener);
     let a = Authority::new();
     let mut o = Observer::new();
     let agent = Agent::connect(AGENT, &listener);
     let now = now_ms();
-    let decision_id = decide(&a, agent.pid, remote, now);
+    let expected: Vec<ExpectedExecution> = decide(&a, agent.pid, remote, now).into_iter().collect();
+    let decision_id = expected.first().map(|e| e.decision_id);
     let b1 = o.epoch_start(now);
     // Observer::new() has no kernel-pushed source, so the claim's start only
     // matters for the polled observation, which carries it explicitly.
@@ -79,6 +84,7 @@ fn observed(decide: impl FnOnce(&Authority, u32, SocketAddrV4, u64) -> Option<[u
         at,
         remote,
         pid: agent.pid,
+        expected,
         _agent: agent,
     }
 }
@@ -96,12 +102,13 @@ fn ctx(r: &Run, expected_side: ExpectedSideCoverage) -> ReconciliationContext {
 }
 
 fn verdict(r: &Run, c: &ReconciliationContext) -> aip_reconcile::Reconciliation {
-    reconcile_observation(
+    reconcile_observation_against(
         &r.ev,
         ObservationTarget::Observation {
             batch_sequence: ObserverSequence(r.seq),
             index: 0,
         },
+        &r.expected,
         c,
     )
 }
@@ -125,7 +132,7 @@ fn cs02_a_decision_the_ledger_holds_is_listed_and_the_effect_is_not_unattributed
         let ee = a
             .authorize_connect(a.binding_for(pid), remote, now)
             .unwrap();
-        Some(ee.decision_id)
+        Some(ee)
     });
     let stmt = r.a.coverage_statement(r.window, r.at).unwrap();
     assert_eq!(stmt.decision_ids.len(), 1, "{stmt:?}");
@@ -194,4 +201,22 @@ fn cs06_a_window_before_the_ledger_epoch_is_refused_by_the_decision_point() {
         r.a.coverage_statement(early, r.at),
         Err(aip_authorize::CoverageIssueError::WindowPrecedesLedger { .. })
     ));
+}
+
+#[test]
+fn cs07_a_listed_decision_the_verifier_does_not_supply_licenses_nothing() {
+    // The ledger lists the decision; a verifier that withholds (or lost) it
+    // cannot rule out that it explains the effect.
+    let mut r = observed(|a, pid, remote, now| {
+        Some(
+            a.authorize_connect(a.binding_for(pid), remote, now)
+                .unwrap(),
+        )
+    });
+    let stmt = r.a.coverage_statement(r.window, r.at).unwrap();
+    assert_eq!(stmt.decision_ids.len(), 1, "{stmt:?}");
+    r.expected.clear();
+    let v = verdict(&r, &ctx(&r, ExpectedSideCoverage::Attested(Box::new(stmt))));
+    assert_eq!(v.result, ReconciliationResult::CannotProve, "{v:?}");
+    assert_eq!(v.reason, ReasonCode::ExpectedSetNotSupplied);
 }

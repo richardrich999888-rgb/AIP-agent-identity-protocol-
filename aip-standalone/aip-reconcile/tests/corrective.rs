@@ -649,7 +649,14 @@ fn unreachable_classes_cannot_be_produced_from_any_supported_input() {
                 index: 0,
             },
         ] {
+            // Both public observation entry points must hold this floor.
             results.push(reconcile_observation(&ev, target, &ctx(&x, &o, at)));
+            results.push(reconcile_observation_against(
+                &ev,
+                target,
+                std::slice::from_ref(&x.ee),
+                &ctx(&x, &o, at),
+            ));
         }
     }
     results.push(reconcile_expectation(&x.ee, None, &ctx(&x, &o, at)));

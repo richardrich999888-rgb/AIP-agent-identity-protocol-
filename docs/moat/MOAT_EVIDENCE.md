@@ -100,7 +100,7 @@ What this establishes, on a real agent:
 
 The live counterpart is `aip-moat/tests/live_scenarios.rs::m2`.
 
-**Not yet changed:** `aip-conformance` and `ghost-demo` still call the claim-only `reconcile_observation`. Production consumers that hold the expectation set should switch to the new entry point.
+**Callers moved:** `ghost-demo` (library and `tests/live_coverage.rs`, which adds a live case `cs07`: a listed decision the verifier does not supply licenses nothing) and `aip-conformance` now call `reconcile_observation_against`. The conformance matrix cites the under-cover case for every domain under I07 (`aip-conformance/tests/under_cover.rs`, 3 tests; `docs/audit/CONFORMANCE_MATRIX.*`). The remaining claim-only calls are that function's own tests and one conformance floor check. Each is commented in place. `reconcile_observation`'s documentation directs any caller that holds the expectations to the new entry point.
 
 ### D2. Claim attribution happened when the probe read an event, not when the kernel emitted it (fail-safe; fixed)
 

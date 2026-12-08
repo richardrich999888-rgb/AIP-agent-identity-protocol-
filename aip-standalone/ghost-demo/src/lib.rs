@@ -39,7 +39,7 @@ use aip_observe::{
     SocketProtocol, SourceMechanism, WireTap, FAN_CLOSE_WRITE,
 };
 use aip_reconcile::{
-    reconcile_expectation, reconcile_observation, ExpectedSideCoverage, ObservationTarget,
+    reconcile_expectation, reconcile_observation_against, ExpectedSideCoverage, ObservationTarget,
     ObserverEvidence, ObserverSequence, Reconciliation, ReconciliationContext, TCP_ESTABLISHED,
 };
 use aip_types::{CapabilityScope, CoverageWindow, ExecutionBinding, KeyPair, ProvenanceTriple};
@@ -1313,12 +1313,16 @@ fn run_with(scenario: Scenario, agent_bin: &str, tap: bool) -> Demo {
             } else {
                 "expected-side completeness is unknown"
             };
-            let r = reconcile_observation(
+            // This scenario issues no decision, so the complete expected
+            // set is known to be empty: pass it, so an observation is only
+            // ever deferred to a decision that authorizes its action.
+            let r = reconcile_observation_against(
                 &ev,
                 ObservationTarget::Observation {
                     batch_sequence: ObserverSequence(seq),
                     index: 0,
                 },
+                &[],
                 &c,
             );
             Demo {

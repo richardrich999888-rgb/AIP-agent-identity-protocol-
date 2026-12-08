@@ -6,6 +6,12 @@
 //! `CollectorSigner`. Forgeries are made by mutating those bytes and, where a
 //! forger would hold the key, by re-signing with it. No test asserts that an
 //! execution happened, and no test may ever produce `VerifiedExecution`.
+//!
+//! These cases call the claim-only `reconcile_observation` on purpose: they
+//! pin that public entry point's own refusals (forgery, staleness, missing
+//! statement, ...), which `reconcile_observation_against` reaches through the
+//! same shared path. The full-set comparison is pinned separately in
+//! `unattributed_under_cover.rs`.
 
 use aip_authorize::*;
 use aip_core::capability::{issue_scoped_token, scope_orchestrator, scope_submitter};
