@@ -38,6 +38,7 @@ use aip_core::execution_binding::BindingError;
 #[cfg(any(target_os = "linux", test))]
 use aip_types::ProcessInstance;
 
+use crate::claims::{ClaimRegistrationError, ClaimTimeline, MonotonicNs};
 use crate::health::MechanismIntegrity;
 use crate::linux::ProcEvent;
 use crate::observed::MechanismIntegrityReport;
@@ -161,9 +162,10 @@ pub struct ProcfsProbe {
     /// `None` until a loss-capable source is attached; `Some(n)` counts
     /// events the source reported lost since the last batch.
     dropped_since_last_batch: Option<u64>,
-    /// pid → claim registered by a host-side party. Attached to observations
-    /// and kernel events of that pid as a *claim*.
-    claims: HashMap<u32, AgentClaim>,
+    /// pid → claims registered by a host-side party, each with the kernel
+    /// instant it became valid. A kernel event of that pid carries the claim
+    /// valid at the event's kernel timestamp, as a *claim* (defect D2).
+    claims: ClaimTimeline,
     /// pid → instance bound at exec time, so a later kernel exit event for
     /// the same pid can be attributed to that instance. Cleared whenever the
     /// source reports loss: after a gap the pid may have been recycled.
@@ -279,7 +281,7 @@ impl ProcfsProbe {
             run_id: random_jti(),
             seq: 0,
             dropped_since_last_batch: None,
-            claims: HashMap::new(),
+            claims: ClaimTimeline::new(),
             bound_by_exec: HashMap::new(),
             pending_kernel_events: Vec::new(),
             pending_kernel_bytes: 0,
@@ -370,13 +372,25 @@ impl ProcfsProbe {
         self.bound_by_exec.clear();
     }
 
-    /// Register a host-side identity claim for `pid`. It stays a claim.
-    pub fn register_claim(&mut self, pid: u32, claim: AgentClaim) {
-        self.claims.insert(pid, claim);
+    /// Register a host-side identity claim for `pid`, valid from kernel time
+    /// `valid_from` (`CLOCK_MONOTONIC`, the clock of `kernel_timestamp_ns`)
+    /// until the next registration for that pid. It stays a claim.
+    ///
+    /// Read `valid_from` (e.g. [`MonotonicNs::now`]) **before** letting the
+    /// process act under the claim. Each kernel event is then attributed to
+    /// the claim valid when the kernel emitted it, not when the probe drained
+    /// it. Refused if `valid_from` precedes the pid's latest claim.
+    pub fn register_claim(
+        &mut self,
+        pid: u32,
+        claim: AgentClaim,
+        valid_from: MonotonicNs,
+    ) -> Result<(), ClaimRegistrationError> {
+        self.claims.register(pid, claim, valid_from)
     }
 
-    fn attribution_for(&self, pid: u32) -> (AgentAttribution, Option<[u8; 16]>) {
-        match self.claims.get(&pid) {
+    fn attribution_for(&self, pid: u32, at_ns: u64) -> (AgentAttribution, Option<[u8; 16]>) {
+        match self.claims.claim_at(pid, MonotonicNs(at_ns)) {
             None => (AgentAttribution::NotEstablished, None),
             Some(c) => (
                 AgentAttribution::Claimed {
@@ -691,7 +705,7 @@ impl ProcfsProbe {
             .and_then(|pidfd| self.measure_through(&pidfd).ok())
             .filter(|p| instance_started_no_later_than(p, ev.timestamp_ns, anchor.as_ref()));
         let (attribution, claimed_decision_id) = subject
-            .map(|pid| self.attribution_for(pid))
+            .map(|pid| self.attribution_for(pid, ev.timestamp_ns))
             .unwrap_or((AgentAttribution::NotEstablished, None));
         self.queue_kernel_event(KernelLifecycleEvent {
             cgroup: crate::observed::CgroupSample::NotSampled,
@@ -787,7 +801,7 @@ impl ProcfsProbe {
             _ => None,
         };
         let (attribution, claimed_decision_id) = subject
-            .map(|pid| self.attribution_for(pid))
+            .map(|pid| self.attribution_for(pid, ev.timestamp_ns))
             .unwrap_or((AgentAttribution::NotEstablished, None));
         self.queue_kernel_event(KernelLifecycleEvent {
             // The kernel's own sample, copied, never derived.

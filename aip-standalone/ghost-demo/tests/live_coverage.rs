@@ -12,7 +12,7 @@ use aip_reconcile::{
     ObserverSequence, ReasonCode, ReconciliationContext, ReconciliationResult,
 };
 use aip_types::CoverageWindow;
-use ghost_demo::{now_ms, Agent, Authority, Observer, HEALTH_MAX_AGE_MS};
+use ghost_demo::{now_ms, Agent, Authority, DecisionClaim, Observer, HEALTH_MAX_AGE_MS};
 
 const AGENT: &str = env!("CARGO_BIN_EXE_ghost-demo-agent");
 
@@ -48,10 +48,15 @@ fn observed(decide: impl FnOnce(&Authority, u32, SocketAddrV4, u64) -> Option<[u
     let now = now_ms();
     let decision_id = decide(&a, agent.pid, remote, now);
     let b1 = o.epoch_start(now);
-    let c = AgentClaim {
-        agent_id: a.agent_id.clone(),
-        claim_source: "ghost-demo".into(),
-        decision_id,
+    // Observer::new() has no kernel-pushed source, so the claim's start only
+    // matters for the polled observation, which carries it explicitly.
+    let c = DecisionClaim {
+        claim: AgentClaim {
+            agent_id: a.agent_id.clone(),
+            claim_source: "ghost-demo".into(),
+            decision_id,
+        },
+        valid_from_ms: now,
     };
     let (b2, n) = o.observe_connections(agent.pid, Some(&c)).unwrap();
     assert!(n >= 1, "the agent's connection must be observed");

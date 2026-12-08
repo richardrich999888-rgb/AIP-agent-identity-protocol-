@@ -18,6 +18,11 @@
 # $MODEL_ENDPOINT (validation/enterprise/prepare_local_model.py provisions it).
 #
 # Usage: integrations/moat/run.sh [out-dir] [repetitions]
+#
+# CPU_LOAD=<workers>: run stress-ng --cpu <workers> (0 = one per online CPU)
+# for the whole run, to reproduce the host load that exposed defect D2. The
+# setting and stress-ng's version are recorded in environment.txt. Unset or
+# empty: no load generator.
 
 set -euo pipefail
 
@@ -33,6 +38,16 @@ BIN="$REPO/target/debug/aip-moat"
 curl -sf "http://$MODEL_ENDPOINT/api/version" >/dev/null || { echo "model server not reachable at $MODEL_ENDPOINT"; exit 1; }
 mkdir -p "$OUT"
 
+LOAD_PID=""
+if [ -n "${CPU_LOAD:-}" ]; then
+  command -v stress-ng >/dev/null || { echo "CPU_LOAD set but stress-ng is not installed"; exit 1; }
+  stress-ng --cpu "$CPU_LOAD" --cpu-method matrixprod --quiet &
+  LOAD_PID=$!
+  trap 'kill "$LOAD_PID" 2>/dev/null || true' EXIT
+  sleep 2
+  kill -0 "$LOAD_PID" || { echo "stress-ng failed to start"; exit 1; }
+fi
+
 {
   echo "date_utc=$(date -u +%FT%TZ)"
   echo "git_head=$(git -C "$REPO" rev-parse HEAD)"
@@ -42,6 +57,8 @@ mkdir -p "$OUT"
   echo "model_version=$(curl -s "http://$MODEL_ENDPOINT/api/version")"
   echo "model_tags=$(curl -s "http://$MODEL_ENDPOINT/api/tags" | python3 -c 'import json,sys;print([(m["name"],m["digest"]) for m in json.load(sys.stdin)["models"]])')"
   echo "repetitions=$REPS"
+  echo "cpu_load_workers=${CPU_LOAD:-none} (0 = one per online CPU; nproc=$(nproc))"
+  if [ -n "${CPU_LOAD:-}" ]; then echo "load_generator=$(stress-ng --version)"; fi
 } > "$OUT/environment.txt"
 
 # check_run <scenario> <run.json>: the expected verdict pattern, stated once.
@@ -97,6 +114,9 @@ for scenario in honest compromised lying blinded; do
   done
 done
 
+if [ -n "$LOAD_PID" ]; then
+  echo "load_generator_alive_at_end=$(kill -0 "$LOAD_PID" 2>/dev/null && echo yes || echo no)" >> "$OUT/environment.txt"
+fi
 ( cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 echo "runs=$((4 * REPS)) failures=$FAILS out=$OUT"
 [ "$FAILS" -eq 0 ]

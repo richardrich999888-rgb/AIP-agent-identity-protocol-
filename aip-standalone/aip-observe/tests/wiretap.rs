@@ -325,14 +325,17 @@ fn wt07_the_probe_ingests_a_segment_unbound_with_no_attribution() {
     let mut probe = ProcfsProbe::new("probe-w");
     probe.declare_source(SourceMechanism::WireTapAfPacket);
     // A claim for some pid exists; the wire cannot know it applies.
-    probe.register_claim(
-        std::process::id(),
-        AgentClaim {
-            agent_id: "aip1agent".into(),
-            claim_source: "orchestrator".into(),
-            decision_id: Some([9u8; 16]),
-        },
-    );
+    probe
+        .register_claim(
+            std::process::id(),
+            AgentClaim {
+                agent_id: "aip1agent".into(),
+                claim_source: "orchestrator".into(),
+                decision_id: Some([9u8; 16]),
+            },
+            MonotonicNs(0),
+        )
+        .unwrap();
     let kind = parse_wire_frame(
         &v4_tcp(LOCAL, 51_000, REMOTE, 443, SYN, 1, 0, &[]),
         PACKET_OUTGOING,

@@ -34,8 +34,8 @@ use aip_core::execution_binding::collect_binding_for_pid;
 use aip_crypto::{derive_aip_id, generate_ed25519_keypair, sha256};
 use aip_observe::{
     boot_clock_anchor, AgentClaim, AttestedBatch, CollectorSigner, FanotifyWatch,
-    MechanismIntegrity, ObservedEffect, ObserverAttestor, ObserverTrustAnchors, ProbeError,
-    ProcessTracer, ProcfsProbe, SignedSensorHealth, SockSendTracer, SockStateTracer,
+    MechanismIntegrity, MonotonicNs, ObservedEffect, ObserverAttestor, ObserverTrustAnchors,
+    ProbeError, ProcessTracer, ProcfsProbe, SignedSensorHealth, SockSendTracer, SockStateTracer,
     SocketProtocol, SourceMechanism, WireTap, FAN_CLOSE_WRITE,
 };
 use aip_reconcile::{
@@ -666,14 +666,22 @@ impl Observer {
     pub fn observe_connections(
         &mut self,
         pid: u32,
-        claim: Option<&AgentClaim>,
+        decision: Option<&DecisionClaim>,
     ) -> Result<(AttestedBatch, usize), ProbeError> {
         let from = now_ms();
         // The host-side claim for this pid is registered with the probe so
-        // kernel events about the pid carry it too — as a claim, nothing more.
-        if let Some(c) = claim {
-            self.probe.register_claim(pid, c.clone());
+        // kernel events about the pid carry it too — as a claim, nothing
+        // more — but only events the kernel stamped at or after the
+        // decision's issuance (defect D2: attribution by kernel time).
+        if let Some(d) = decision {
+            self.probe
+                .register_claim(pid, d.claim.clone(), d.valid_from())
+                .map_err(|e| ProbeError::Unavailable {
+                    field: "claim",
+                    reason: e.to_string(),
+                })?;
         }
+        let claim = decision.map(|d| &d.claim);
         self.drain_kernel_events();
         let (process, effects, _malformed) = self.probe.observe_sockets(pid)?;
         let wall = now_ms();
@@ -1093,11 +1101,41 @@ fn ctx(a: &Authority, o: &Observer, at: u64) -> ReconciliationContext {
     }
 }
 
-fn claim(a: &Authority, ee: &ExpectedExecution) -> AgentClaim {
-    AgentClaim {
-        agent_id: a.agent_id.clone(),
-        claim_source: "ghost-demo".into(),
-        decision_id: Some(ee.decision_id),
+fn claim(a: &Authority, ee: &ExpectedExecution) -> DecisionClaim {
+    DecisionClaim {
+        claim: AgentClaim {
+            agent_id: a.agent_id.clone(),
+            claim_source: "ghost-demo".into(),
+            decision_id: Some(ee.decision_id),
+        },
+        valid_from_ms: ee.issued_at,
+    }
+}
+
+/// A host-side claim that an agent acts under one decision, with the
+/// decision's issuance time. The claim covers kernel events stamped from the
+/// start of the issuance millisecond onwards, never earlier ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionClaim {
+    /// The claim recorded verbatim on the agent's observations and events.
+    pub claim: AgentClaim,
+    /// Unix ms from which the claim holds: `ExpectedExecution::issued_at`
+    /// of the claimed decision, or when an identity-only claim was made.
+    pub valid_from_ms: u64,
+}
+
+impl DecisionClaim {
+    /// The issuance instant on `CLOCK_MONOTONIC`, the clock kernel events
+    /// are stamped with, via a fresh clock anchor. Without an anchor the
+    /// claim starts now: later, so it can only attribute fewer events
+    /// (fail-safe), never more.
+    pub fn valid_from(&self) -> MonotonicNs {
+        match boot_clock_anchor() {
+            Ok(anchor) => MonotonicNs(
+                anchor.realtime_ns_to_monotonic(self.valid_from_ms.saturating_mul(1_000_000)),
+            ),
+            Err(_) => MonotonicNs::now(),
+        }
     }
 }
 
@@ -1202,10 +1240,13 @@ fn run_with(scenario: Scenario, agent_bin: &str, tap: bool) -> Demo {
             let agent = Agent::connect(agent_bin, &listener);
             let now = now_ms();
             let b1 = o.epoch_start(now);
-            let c = AgentClaim {
-                agent_id: a.agent_id.clone(),
-                claim_source: "ghost-demo".into(),
-                decision_id: None,
+            let c = DecisionClaim {
+                claim: AgentClaim {
+                    agent_id: a.agent_id.clone(),
+                    claim_source: "ghost-demo".into(),
+                    decision_id: None,
+                },
+                valid_from_ms: now,
             };
             let (b2, n) = o.observe_connections(agent.pid, Some(&c)).unwrap();
             let at = now_ms().max(b2.batch.claimed_to_ms);

@@ -137,6 +137,12 @@ def main():
         'LD_LIBRARY_PATH': str(root / 'lib/ollama'), 'OLLAMA_HOST': '127.0.0.1:11435',
         'OLLAMA_NO_CLOUD': '1', 'OLLAMA_NUM_PARALLEL': '1', 'OLLAMA_MAX_LOADED_MODELS': '1',
         'OLLAMA_MAX_QUEUE': '1', 'OLLAMA_CONTEXT_LENGTH': '2048'}
+    # An egress proxy, if the host uses one, must reach the bootstrap server:
+    # it performs the pull. Content integrity does not depend on it, because
+    # every blob is verified against the pinned manifest digest afterwards.
+    for name in ('HTTPS_PROXY', 'https_proxy', 'SSL_CERT_FILE'):
+        if os.environ.get(name):
+            environment[name] = os.environ[name]
     with (root / 'bootstrap.log').open('wb') as log:
         server = subprocess.Popen([str(root / 'bin/ollama'), 'serve'], env=environment, stdout=log, stderr=log)
         try:

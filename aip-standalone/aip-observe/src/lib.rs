@@ -59,6 +59,7 @@
 
 pub mod attest;
 pub mod cgroupev;
+pub mod claims;
 pub mod clock;
 pub mod continuity;
 pub mod custody;
@@ -87,6 +88,7 @@ pub use cgroupev::{
     parse_attach_record, parse_mkdir_record, parse_rmdir_record, ATTACH_TRACEPOINT,
     MKDIR_TRACEPOINT, RMDIR_TRACEPOINT,
 };
+pub use claims::{ClaimRegistrationError, ClaimTimeline, MonotonicNs, MAX_CLAIMS_PER_PID};
 pub use continuity::{Admission, ContinuityBreak, ContinuityFault, ObserverLedger};
 pub use custody::{CollectorKey, CollectorKeyError, CollectorKeyPolicy};
 pub use divergence::{

@@ -49,8 +49,8 @@ use std::path::{Path, PathBuf};
 
 use aip_edge_contract as contract;
 use aip_observe::{
-    AgentClaim, CollectorSigner, ObservedEffect, ObserverAttestor, ProcfsProbe, SocketProtocol,
-    SourceMechanism,
+    AgentClaim, CollectorSigner, MonotonicNs, ObservedEffect, ObserverAttestor, ProcfsProbe,
+    SocketProtocol, SourceMechanism,
 };
 
 /// The mechanisms this reference observer is provisioned for.
@@ -289,8 +289,13 @@ impl Observer {
         let from = now_ms();
         let id = self.batch_id();
         let (signer, probe) = self.parts()?;
+        // Valid from now: this observer ingests no kernel-pushed events, and
+        // a claim must never reach back over events emitted before it was
+        // made (defect D2, attribution by kernel time).
         if let Some(c) = claim.as_ref() {
-            probe.register_claim(pid, c.clone());
+            probe
+                .register_claim(pid, c.clone(), MonotonicNs::now())
+                .map_err(|e| format!("claim: {e}"))?;
         }
 
         // An instance that ended between the driver's command and this

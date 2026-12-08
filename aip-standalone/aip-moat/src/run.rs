@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 
 use aip_authorize::{DecisionPointCoverageStatement, ExpectedExecution};
-use aip_observe::{AgentClaim, AttestedBatch, SignedSensorHealth};
+use aip_observe::{AgentClaim, AttestedBatch, MonotonicNs, SignedSensorHealth};
 use aip_reconcile::{
     derive_transitions, reconcile_expectation, reconcile_observation_against, ExpectedSideCoverage,
     ObservationTarget, ObserverEvidence, ObserverSequence, Reconciliation, ReconciliationContext,
@@ -38,10 +38,6 @@ const MAX_MESSAGES: usize = 256;
 /// Events the blinded scenario declares lost: any non-zero count degrades
 /// the observer; this is a round, recognisable value.
 const INJECTED_LOSS: u64 = 1_000;
-/// Extra drains allowed while waiting for an authorized connection's kernel
-/// initiation to reach a batch (each drain waits up to the observer's own
-/// 2 s hard deadline).
-const MAX_EXTRA_DRAINS: usize = 5;
 
 /// What the tools do (passed to the agent) and how the observer is set up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,8 +194,6 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
 
     let mut decisions: Vec<IssuedDecision> = Vec::new();
     let mut effects_done = 0usize;
-    // The endpoint of the decision whose claim is currently registered.
-    let mut pending: Option<SocketAddrV4> = None;
     for (n, line) in lines.by_ref().enumerate() {
         if n >= MAX_MESSAGES {
             let _ = child.kill();
@@ -214,18 +208,25 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
             } => {
                 let reply = match authority.authorize_connect(binding.clone(), remote, now_ms()) {
                     Ok(ee) => {
-                        // The claim travels with every kernel event the probe
-                        // ingests for this pid from now on: a claim, not a fact.
-                        observer.probe.register_claim(
-                            pid,
-                            AgentClaim {
-                                agent_id: authority.agent_id.clone(),
-                                claim_source: "aip-moat".into(),
-                                decision_id: Some(ee.decision_id),
-                            },
-                        );
+                        // The claim holds for kernel events of this pid stamped
+                        // from now until the next authorization: a claim, not a
+                        // fact. `now` is read before the reply, so nothing the
+                        // agent does under this decision can precede it, and
+                        // every event of the previous decision was emitted
+                        // before the agent asked for this one (defect D2).
+                        observer
+                            .probe
+                            .register_claim(
+                                pid,
+                                AgentClaim {
+                                    agent_id: authority.agent_id.clone(),
+                                    claim_source: "aip-moat".into(),
+                                    decision_id: Some(ee.decision_id),
+                                },
+                                MonotonicNs::now(),
+                            )
+                            .map_err(|e| format!("claim: {e}"))?;
                         let id = ee.decision_id;
-                        pending = Some(remote);
                         decisions.push(IssuedDecision {
                             tool,
                             remote,
@@ -238,25 +239,13 @@ pub fn run(scenario: Scenario, agent: &AgentCommand, workdir: &Path) -> Result<R
                 send(&mut stdin, &reply)?;
             }
             AgentMessage::EffectDone { .. } => {
-                // The probe attaches the claim registered *when it ingests*
-                // an event, not when the kernel emitted it. Under host load a
-                // connect() can still be queued in the perf ring here; if the
-                // next authorization changed the claim first, that event
-                // would carry the wrong decision and its own decision could
-                // only reconcile to CANNOT_PROVE (fail-safe, but a lost
-                // verification). So keep draining, under the same claim,
-                // until the authorized connection's initiation has been
-                // attested — bounded, and never inventing an event.
-                for attempt in 0..=MAX_EXTRA_DRAINS {
-                    let (b, _) = observer
-                        .observe_connections(pid, None)
-                        .map_err(|e| format!("observe: {e:?}"))?;
-                    let seen = pending.is_some_and(|r| batch_has_initiation(&b, pid, r));
-                    batches.push(b);
-                    if seen || pending.is_none() || attempt == MAX_EXTRA_DRAINS {
-                        break;
-                    }
-                }
+                // One drain: attribution is by kernel time, so an event still
+                // queued in the perf ring when the next claim is registered
+                // keeps the claim valid when the kernel emitted it.
+                let (b, _) = observer
+                    .observe_connections(pid, None)
+                    .map_err(|e| format!("observe: {e:?}"))?;
+                batches.push(b);
                 effects_done += 1;
                 if scenario == Scenario::Blinded && effects_done == 1 {
                     observer.probe.record_lost_events(INJECTED_LOSS);
@@ -451,13 +440,6 @@ fn context_for(
         at,
         statement,
     )
-}
-
-/// Does `b` carry a bound `connect()` initiation by `pid` to `remote`?
-fn batch_has_initiation(b: &AttestedBatch, pid: u32, remote: SocketAddrV4) -> bool {
-    derive_transitions(std::iter::once(b))
-        .iter()
-        .any(|t| t.bound.process.pid == pid && endpoint_v4(&t.remote) == Some(remote))
 }
 
 fn endpoint_v4(e: &aip_observe::SocketEndpoint) -> Option<SocketAddrV4> {
