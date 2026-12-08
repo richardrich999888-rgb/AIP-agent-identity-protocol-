@@ -15,7 +15,7 @@ binaries, 2643 passed, 0 failed, 6 ignored.
 
 | Task | Status | Evidence |
 |---|---|---|
-| S1 Same-run join on a real framework agent (LangGraph + pinned 7B), sealed run7 | IN_PROGRESS | code: reconciler process + signed verdicts + per-action bundles (this commit); not sealed. `cargo test -p aip-moat --test signed_verdicts` 10/10; aip-moat unit 34/34; live_scenarios 14/14 except intermittent D6 failures (m1, m2, m6, m11, m14); python check_run 9, prepare_moat_model 11, agent_langgraph 11 OK. Workspace gate not yet run. |
+| S1 Same-run join on a real framework agent (LangGraph + pinned 7B), sealed run10 (run7 failed, D7) | DONE | Sealed run10 at 680e571, commit decf4a8: `AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M SCENARIOS="honest compromised exec-honest exec-rogue write-honest write-rogue" integrations/moat/run.sh integrations/moat/results/run10-langgraph-7b-same-run 5` -> runs=30 failures=0; 30/30 `VERIFIED-SIGNED` by a separate verify process; 420 signed verdicts, 420 bundles; 200/200 authorized VERIFIED_EXECUTION; 20/20 rogue effects UNATTRIBUTED_EFFECT; seal 766/766 (`verify_seal.py`). Re-verified from the committed files: 30/30. Defects D6 (fixed 4ec2373), D7 (81674fa), D8 (978492f). Tests: live_scenarios 12 consecutive full runs 168/168; live_cutoff 14/14; sealed_records 7/7; signed_verdicts 10/10; Python check_run 9, prepare_moat_model 11, agent_langgraph 11, warm_model 7, verify_seal 7. Gate at e83f3fb: `cargo test --workspace --no-fail-fast` 359 binaries, 3459 passed, 0 failed, 10 ignored (pre-existing). Docs e83f3fb: PRODUCT_READINESS (same-run row: moat harness path PASSED, no gateway leg, product chain still not integrated), MOAT_EVIDENCE, moat T6 DONE by reference. |
 | S2 Collector on a genuinely separate host, sealed run8 | TODO | |
 | S3 Live coverage monitor behind `/v1/coverage` | TODO | |
 | S4 Close payload substitution (content digest bound), sealed run9 | TODO | |
@@ -170,7 +170,7 @@ Numbering continues from the moat loop (D1-D4).
 
 ## Notes
 
-### S1 (IN_PROGRESS)
+### S1 (DONE)
 - `aip-moat reconcile-service`: the reconciler as its own process; recomputes
   every verdict from the services' public files, refuses a record that does
   not reproduce, signs with an in-memory key (never written), writes
