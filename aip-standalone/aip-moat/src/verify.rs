@@ -122,6 +122,16 @@ pub fn verify_record(stored: &RunRecord) -> Vec<Mismatch> {
 /// not those anchors. A record re-signed with other keys, or carrying
 /// objects signed by anyone else, does not reproduce.
 pub fn verify_record_under(stored: &RunRecord, anchors: &PublicAnchors) -> Vec<Mismatch> {
+    verify_record_fresh(stored, anchors).0
+}
+
+/// As [`verify_record_under`], also returning the recomputed record (absent
+/// when the anchors themselves are refused), so a caller that needs the
+/// fresh verdicts does not recompute a second time.
+pub fn verify_record_fresh(
+    stored: &RunRecord,
+    anchors: &PublicAnchors,
+) -> (Vec<Mismatch>, Option<RunRecord>) {
     let mut out = Vec::new();
     if &stored.anchors != anchors {
         out.push(Mismatch::AnchorsDiffer);
@@ -129,7 +139,7 @@ pub fn verify_record_under(stored: &RunRecord, anchors: &PublicAnchors) -> Vec<M
     let mut fresh = stored.clone();
     if let Err(m) = recompute_under(&mut fresh, anchors) {
         out.push(m);
-        return out;
+        return (out, None);
     }
 
     if fresh.expectation_verdicts.len() != stored.expectation_verdicts.len() {
@@ -177,7 +187,7 @@ pub fn verify_record_under(stored: &RunRecord, anchors: &PublicAnchors) -> Vec<M
     if fresh.self_report_findings != stored.self_report_findings {
         out.push(Mismatch::SelfReport);
     }
-    out
+    (out, Some(fresh))
 }
 
 #[cfg(test)]

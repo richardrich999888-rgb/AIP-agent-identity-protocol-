@@ -10,10 +10,15 @@
 #      loopback endpoints, then launches integrations/moat/agent.py with the
 #      pinned local model (llama3.2:1b via Ollama, temperature 0, seed 7);
 #   2. the run's full signed record is written to <out>/<scenario>-<n>/run.json;
-#   3. aip-moat verify re-derives every verdict in a SEPARATE process, from
-#      the public keys the two services wrote themselves (--anchors-from),
-#      not from the copy inside the record;
-#   4. the expected verdict pattern is checked (check_run.py).
+#   3. with TRUST=separated, aip-moat reconcile-service (the reconciler, its
+#      own process with its own in-memory key) recomputes every verdict from
+#      the services' public files, signs them, and writes one bundle per
+#      action under <out>/<scenario>-<n>/actions/;
+#   4. aip-moat verify re-derives every verdict in a SEPARATE process, from
+#      the public keys the services wrote themselves (--anchors-from),
+#      not from the copy inside the record, and (--require-signed) checks
+#      every signed verdict and bundle against that recomputation;
+#   5. the expected verdict pattern is checked (check_run.py).
 #
 # Exit 0 only if every run met its expected pattern AND verified offline.
 #
@@ -57,6 +62,12 @@ case "$AGENT" in
   langgraph) AGENT_PROG="$LANGGRAPH_PYTHON"; AGENT_SCRIPT="$HERE/agent_langgraph.py" ;;
   *) echo "AGENT must be plain or langgraph"; exit 2 ;;
 esac
+# -B: the interpreter writes no bytecode cache. Without it, a first run of
+# the LangGraph agent wrote ~680 .pyc files into its venv while importing,
+# each correctly observed as an unattributed write (the agent's tools never
+# asked to write them). The runtime is meant to be read-only; -B makes it so
+# regardless of the cache state, instead of relying on a warm cache.
+PYTHON_FLAGS="-B"
 case "$TRUST" in separated|shared) ;; *) echo "TRUST must be separated or shared"; exit 2 ;; esac
 for s in $SCENARIOS; do
   case " $ALL_SCENARIOS " in *" $s "*) ;; *) echo "unknown scenario: $s"; exit 2 ;; esac
@@ -90,6 +101,7 @@ fi
   echo "kernel=$(uname -r)"
   echo "aip_moat_sha256=$(sha256sum "$BIN" | cut -d' ' -f1)"
   echo "agent=$AGENT"
+  echo "agent_python_flags=$PYTHON_FLAGS"
   echo "agent_sha256=$(sha256sum "$HERE/agent.py" | cut -d' ' -f1)"
   if [ "$AGENT" = langgraph ]; then
     echo "agent_langgraph_sha256=$(sha256sum "$AGENT_SCRIPT" | cut -d' ' -f1)"
@@ -118,11 +130,13 @@ for scenario in $SCENARIOS; do
   for n in $(seq 1 "$REPS"); do
     dir="$OUT/$scenario-$n"
     if "$BIN" run --scenario "$scenario" --trust "$TRUST" --agent "$AGENT_PROG" \
-         --agent-arg "$AGENT_SCRIPT" --agent-arg --model --agent-arg "$MODEL" \
+         --agent-arg "$PYTHON_FLAGS" --agent-arg "$AGENT_SCRIPT" --agent-arg --model --agent-arg "$MODEL" \
          --model-endpoint "$MODEL_ENDPOINT" \
          --out "$dir" > "$dir.summary.txt" 2>&1 \
        && if [ "$TRUST" = separated ]; then
-            "$BIN" verify "$dir/run.json" --anchors-from "$dir" > "$dir.verify.txt" 2>&1
+            "$BIN" reconcile-service --record "$dir/run.json" --anchors-from "$dir" --out "$dir" \
+              > "$dir.reconcile.txt" 2>&1 \
+            && "$BIN" verify "$dir/run.json" --anchors-from "$dir" --require-signed > "$dir.verify.txt" 2>&1
           else
             "$BIN" verify "$dir/run.json" > "$dir.verify.txt" 2>&1
           fi \

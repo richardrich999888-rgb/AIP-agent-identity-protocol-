@@ -34,4 +34,5 @@ pub mod self_report;
 pub mod separated;
 pub mod servers;
 pub mod service;
+pub mod verdicts;
 pub mod verify;

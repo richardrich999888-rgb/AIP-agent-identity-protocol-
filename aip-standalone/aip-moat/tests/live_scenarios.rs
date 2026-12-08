@@ -12,6 +12,7 @@
 
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use aip_moat::ports::{CollectorPublic, DecisionPointPublic};
 use aip_moat::protocol::encode_hex;
@@ -65,15 +66,24 @@ fn live_with(scenario: Scenario, trust: &Trust) -> Option<(RunRecord, PathBuf)> 
             return None;
         }
     }
+    // D5: tests run in parallel threads of one process, and several run the
+    // same scenario under the same trust. Without a per-call ordinal they
+    // shared one directory, and one run's services overwrote the public key
+    // files another run was about to check (m12 failed intermittently). The
+    // ordinal makes each call's directory its own; `create_dir` (not
+    // `create_dir_all`) refuses an existing one, so a collision fails loudly.
+    static CALL: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir()
         .join(format!(
-            "aip-moat-test-{:?}-{:?}-{}",
+            "aip-moat-test-{:?}-{:?}-{}-{}",
             scenario,
             trust,
-            std::process::id()
+            std::process::id(),
+            CALL.fetch_add(1, Ordering::SeqCst)
         ))
         .with_extension("d");
     let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).expect("a fresh directory for this call alone");
     let r = run(scenario, &agent(), &dir, trust).expect("live run");
     Some((r, dir))
 }
@@ -479,7 +489,16 @@ fn m14_the_shared_mode_still_meets_the_same_patterns() {
         assert_eq!(r.trust.mode, TrustMode::Shared);
         assert_eq!(r.trust.decision_point_pid, None);
         let (expected, _) = results(&r);
-        assert_eq!(expected, vec![R::VerifiedExecution; 4], "{scenario:?}");
+        let reasons: Vec<_> = r
+            .expectation_verdicts
+            .iter()
+            .map(|v| (v.tool.clone(), v.action.clone(), v.reconciliation.reason))
+            .collect();
+        assert_eq!(
+            expected,
+            vec![R::VerifiedExecution; 4],
+            "{scenario:?} {reasons:?}"
+        );
         let n = if scenario == Scenario::Honest { 0 } else { 2 };
         assert_eq!(accused(&r).len(), n, "{scenario:?}");
         assert!(verify_record(&r).is_empty());

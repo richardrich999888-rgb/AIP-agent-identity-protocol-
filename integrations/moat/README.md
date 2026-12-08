@@ -23,6 +23,26 @@ integrations/moat/run.sh integrations/moat/results/<name> 5
 # TRUST=separated (default): decision point and collector run as their own
 # processes, each holding its own key; each run is verified from the public
 # files they wrote. TRUST=shared keeps them inside the harness process.
+# With TRUST=separated, the reconciler then runs as its own process
+# (aip-moat reconcile-service): it recomputes every verdict from the
+# services' public files, signs them with an in-memory key, and writes
+# signed-verdicts.json, reconciler.public.json and one bundle per action
+# under actions/; verify --require-signed checks all of them.
+# AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M: the LangGraph agent on
+# the pinned 7B model (prepare_moat_model.py; venv from
+# requirements-langgraph.txt with --require-hashes).
+```
+
+The agent interpreter runs with `-B` (no bytecode cache writes). Without it,
+the first LangGraph run on a fresh venv wrote about 680 `.pyc` files while
+importing, and the observer reported each as `UNATTRIBUTED_EFFECT`: correct,
+since no tool asked to write them, but an artefact of the runtime, not of
+the scenario.
+
+To re-check a sealed run directory offline:
+
+```bash
+aip-moat verify <dir>/run.json --anchors-from <dir> --require-signed
 ```
 
 `--planner scripted` replaces the model with a fixed tool order. It is used

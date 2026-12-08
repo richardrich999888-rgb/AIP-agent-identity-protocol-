@@ -4,7 +4,8 @@
 //! aip-moat run --scenario <name> [--trust separated|shared] \
 //!              --agent <program> [--agent-arg <arg>]... \
 //!              --model-endpoint <ipv4:port> --out <dir>
-//! aip-moat verify <run.json> [--anchors-from <dir>]
+//! aip-moat verify <run.json> [--anchors-from <dir> [--require-signed]]
+//! aip-moat reconcile-service --record <run.json> --anchors-from <dir> --out <dir>
 //! aip-moat dp-service --pub-out <file>
 //! aip-moat collector-service --watch-dir <dir> --pub-out <file>
 //! ```
@@ -15,6 +16,16 @@
 //! to `<out>/decision-point.public.json` / `<out>/collector.public.json`.
 //! `verify --anchors-from <dir>` recomputes every verdict under those files
 //! instead of the record's embedded keys.
+//!
+//! `reconcile-service` is the reconciler as its own process: it recomputes
+//! every verdict of a written record under the services' public files,
+//! refuses a record whose stored verdicts differ, signs the recomputed
+//! verdicts with a key generated in its own memory (never written), and
+//! writes `reconciler.public.json`, `signed-verdicts.json` and one bundle
+//! per action under `actions/` (see `aip_moat::verdicts`).
+//! `verify --anchors-from <dir> --require-signed` additionally checks those
+//! files: every signature under the reconciler's public file, every signed
+//! verdict equal to the recomputation, every bundle equal to the record.
 //!
 //! `run` writes `<dir>/run.json` (the full signed record) and prints one
 //! line per verdict. `verify` exits 0 only if every verdict reproduces from
@@ -32,18 +43,30 @@ use aip_moat::run::{
 };
 use aip_moat::separated::{COLLECTOR_PUBLIC_FILE, DP_PUBLIC_FILE};
 use aip_moat::service::{serve_collector, serve_decision_point};
+use aip_moat::verdicts::{
+    build_bundles, record_digest, sign_record, verify_signed, ActionBundle, ReconcilerPublic,
+    SignedVerdictSet, ACTIONS_DIR, RECONCILER_ID, RECONCILER_KEY_VERSION, RECONCILER_PUBLIC_FILE,
+    SIGNED_VERDICTS_FILE,
+};
 use aip_moat::verify::{verify_record, verify_record_under};
+use aip_reconcile::ReconcilerSigner;
 
 /// Largest run record `verify` reads, in bytes.
 const MAX_RECORD_BYTES: u64 = 64 * 1024 * 1024;
 /// Largest public-material file `verify --anchors-from` reads, in bytes.
 const MAX_PUBLIC_FILE_BYTES: u64 = 64 * 1024;
+/// Largest signed-verdict set or action bundle read, in bytes.
+const MAX_SIGNED_FILE_BYTES: u64 = 16 * 1024 * 1024;
+/// Most action bundles one run directory may hold (the agent's control
+/// channel is capped at 256 messages; observed effects are fewer still).
+const MAX_BUNDLES: usize = 1024;
 
 fn usage() -> ExitCode {
     eprintln!(
         "usage: aip-moat run --scenario <name> [--trust separated|shared] --agent <program> \
 [--agent-arg <arg>]... --model-endpoint <ipv4:port> --out <dir>\n       \
-aip-moat verify <run.json> [--anchors-from <dir>]\n       \
+aip-moat verify <run.json> [--anchors-from <dir> [--require-signed]]\n       \
+aip-moat reconcile-service --record <run.json> --anchors-from <dir> --out <dir>\n       \
 aip-moat dp-service --pub-out <file>\n       \
 aip-moat collector-service --watch-dir <dir> --pub-out <file>\n\
 scenarios: {}",
@@ -59,6 +82,24 @@ fn main() -> ExitCode {
         Some("verify") if args.len() == 2 => cmd_verify(&args[1], None),
         Some("verify") if args.len() == 4 && args[2] == "--anchors-from" => {
             cmd_verify(&args[1], Some(PathBuf::from(&args[3])))
+        }
+        Some("verify")
+            if args.len() == 5 && args[2] == "--anchors-from" && args[4] == "--require-signed" =>
+        {
+            // One recomputation covers both the record and the signed files.
+            cmd_verify_signed(&args[1], &PathBuf::from(&args[3]))
+        }
+        Some("reconcile-service")
+            if args.len() == 7
+                && args[1] == "--record"
+                && args[3] == "--anchors-from"
+                && args[5] == "--out" =>
+        {
+            cmd_reconcile_service(
+                &PathBuf::from(&args[2]),
+                &PathBuf::from(&args[4]),
+                &PathBuf::from(&args[6]),
+            )
         }
         Some("dp-service") if args.len() == 3 && args[1] == "--pub-out" => {
             cmd_dp_service(&PathBuf::from(&args[2]))
@@ -279,6 +320,140 @@ fn cmd_verify(path: &str, anchors_dir: Option<PathBuf>) -> ExitCode {
             "VERIFIED: {} expectation verdict(s) and {} observation verdict(s) reproduce from {source}",
             record.expectation_verdicts.len(),
             record.observation_verdicts.len()
+        );
+        ExitCode::SUCCESS
+    } else {
+        for m in &mismatches {
+            println!("MISMATCH {m:?}");
+        }
+        ExitCode::from(1)
+    }
+}
+
+/// Read a regular file of at most `max` bytes.
+fn read_bounded(p: &std::path::Path, max: u64) -> Result<Vec<u8>, String> {
+    match std::fs::metadata(p) {
+        Ok(m) if m.is_file() && m.len() <= max => {}
+        _ => {
+            return Err(format!(
+                "{}: missing, not a file, or over {max} bytes",
+                p.display()
+            ))
+        }
+    }
+    std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(p: &std::path::Path, max: u64) -> Result<T, String> {
+    serde_json::from_slice(&read_bounded(p, max)?).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// The reconciler as its own process. Generates its key in memory; the key
+/// is dropped when the process exits and is never written anywhere.
+fn cmd_reconcile_service(
+    record_path: &std::path::Path,
+    anchors_dir: &std::path::Path,
+    out: &std::path::Path,
+) -> ExitCode {
+    let result = (|| -> Result<usize, String> {
+        let bytes = read_bounded(record_path, MAX_RECORD_BYTES)?;
+        let record: RunRecord = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let anchors = anchors_from_dir(anchors_dir)?;
+        let kp = aip_crypto::generate_ed25519_keypair();
+        let signer = ReconcilerSigner::new(
+            RECONCILER_ID,
+            RECONCILER_KEY_VERSION,
+            &kp.private_key,
+            &kp.public_key,
+        )
+        .map_err(|e| e.to_string())?;
+        drop(kp);
+        let signed = sign_record(&record, &record_digest(&bytes), &anchors, &signer)?;
+        let bundles = build_bundles(&record, &signed)?;
+        let actions = out.join(ACTIONS_DIR);
+        if actions.exists() {
+            return Err(format!(
+                "{} already exists; refusing to overwrite",
+                actions.display()
+            ));
+        }
+        std::fs::create_dir_all(&actions).map_err(|e| e.to_string())?;
+        publish(
+            &out.join(RECONCILER_PUBLIC_FILE),
+            &ReconcilerPublic::of(&signer),
+        )?;
+        publish(&out.join(SIGNED_VERDICTS_FILE), &signed)?;
+        for b in &bundles {
+            publish(&actions.join(b.file_name()), b)?;
+        }
+        Ok(bundles.len())
+    })();
+    match result {
+        Ok(n) => {
+            println!("SIGNED: {n} action bundle(s) written by reconciler {RECONCILER_ID}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("reconcile-service: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Check the reconciler's files in `dir` against the record at `path`.
+fn cmd_verify_signed(path: &str, dir: &std::path::Path) -> ExitCode {
+    let loaded = (|| -> Result<_, String> {
+        let bytes = read_bounded(std::path::Path::new(path), MAX_RECORD_BYTES)?;
+        let record: RunRecord = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let anchors = anchors_from_dir(dir)?;
+        let reconciler: ReconcilerPublic =
+            read_json(&dir.join(RECONCILER_PUBLIC_FILE), MAX_PUBLIC_FILE_BYTES)?;
+        let signed: SignedVerdictSet =
+            read_json(&dir.join(SIGNED_VERDICTS_FILE), MAX_SIGNED_FILE_BYTES)?;
+        let mut paths: Vec<_> = std::fs::read_dir(dir.join(ACTIONS_DIR))
+            .map_err(|e| format!("{}: {e}", dir.join(ACTIONS_DIR).display()))?
+            .map(|e| e.map(|e| e.path()).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?;
+        if paths.len() > MAX_BUNDLES {
+            return Err(format!("more than {MAX_BUNDLES} action bundles"));
+        }
+        paths.sort();
+        let bundles: Vec<ActionBundle> = paths
+            .iter()
+            .map(|p| read_json(p, MAX_SIGNED_FILE_BYTES))
+            .collect::<Result<_, _>>()?;
+        Ok((
+            record_digest(&bytes),
+            record,
+            anchors,
+            reconciler,
+            signed,
+            bundles,
+        ))
+    })();
+    let (digest, record, anchors, reconciler, signed, bundles) = match loaded {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("cannot read signed verdicts: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let mismatches = verify_signed(&record, &digest, &anchors, &reconciler, &signed, &bundles);
+    if mismatches.is_empty() {
+        println!(
+            "VERIFIED: {} expectation verdict(s) and {} observation verdict(s) reproduce from \
+the services' public files in {}",
+            record.expectation_verdicts.len(),
+            record.observation_verdicts.len(),
+            dir.display()
+        );
+        println!(
+            "VERIFIED-SIGNED: {} signed verdict(s) and {} action bundle(s) check out under {} \
+(reconciler {}), every signed verdict equal to its recomputation",
+            signed.expectation.len() + signed.observation.len(),
+            bundles.len(),
+            dir.join(RECONCILER_PUBLIC_FILE).display(),
+            reconciler.reconciler_id
         );
         ExitCode::SUCCESS
     } else {
