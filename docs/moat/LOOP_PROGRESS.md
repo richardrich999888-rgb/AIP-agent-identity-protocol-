@@ -1,5 +1,32 @@
 # Moat loop progress
 
+## Final summary (all tasks DONE; no task TODO, IN_PROGRESS or BLOCKED)
+
+- **T1–T3, sealed evidence.**
+  - D2 was fixed, and run3 found D3, also fixed.
+  - Run4: 20/20 under full CPU load.
+  - Run5: 30/30, covering exec, file write and payload send. The payload-substituted case is a pinned LIMIT.
+- **T4, separated trust.** The decision point, the collector and the harness run as separate processes with separate keys. Run6: 50/50, each run verified from the services' public files.
+- **T5, PHANTOM_CLAIM not reached live, for a documented and pinned reason.** Host threads leave unbound process events in every window. While working on it, D4 was found and fixed: a false-accusation path where a claimed connect or send could be judged over coverage that is blind to that action class.
+- **T6, larger model and framework agent.** The model is qwen2.5 7B, pinned and hash-checked, with no cloud keys.
+  - Run7 (plain agent): 50/50.
+  - Run8 (LangGraph agent): 50/50.
+  - Verdict patterns are unchanged from run6.
+- **T7.** README section and PR description.
+
+Last full gate (T5, f758e8b): 297 test binaries, 2643 passed, 0 failed, 6 ignored, 0 SKIP. After it, T6 and T7 changed only one aip-moat test file, Python and docs. The aip-moat suite was rerun in full: lib 34, live 14, sealed_records 9, separated_dp 4. The Python suites: 11, 9 and 11.
+
+Open limits are those in MOAT_EVIDENCE.md under "What this does NOT establish":
+- same-host trust;
+- kernel attacker;
+- no live PHANTOM_CLAIM;
+- payload content not checked;
+- exec and write coverage edges;
+- shallow planning;
+- scale: two small models, one task family, one VM;
+- tiling needs a pushed source;
+- cooperative mediation.
+
 State file for the moat-completion loop. One task per pass, first TODO or
 IN_PROGRESS first. Statuses: TODO, IN_PROGRESS, DONE, BLOCKED.
 
@@ -11,7 +38,7 @@ IN_PROGRESS first. Statuses: TODO, IN_PROGRESS, DONE, BLOCKED.
 | T4 Separate trust (decision point, collector, verifier processes) | DONE | code cda784c; sealed run6 at cda784c, TRUST=separated (run.sh default): `integrations/moat/run.sh integrations/moat/results/run6-separated-trust 5` -> runs=50 failures=0, all 50 `*.verify.txt` "reproduce from the services' public files". Live 14/14 (m12-m14); separated_dp 4/4; sealed_records 6/6; unit 34/34; check_run 9/9. Gate: 294 binaries, 2630 passed, 0 failed, 6 ignored |
 | T5 Phantom claim, or documented unreachability | DONE | f758e8b. Not reached live; documented reason + pins: `cargo test -p ghost-demo --test live_phantom -- --nocapture` 2/2 (here: CANNOT_PROVE / CoverageUnboundProcessEvent, 4 unbound events in the window), `cargo test -p aip-moat --test live_scenarios m3` 1/1 (live agent: CANNOT_PROVE, identity Match). Found and fixed D4: `cargo test -p aip-reconcile --test phantom_action_class` 5 passed 3 failed before, 8 passed after. process_connector 3/3. Gate: 297 binaries, 2643 passed, 0 failed, 6 ignored |
 | T6 Larger model and framework agent | DONE | code 4abd1de, sealed sets debe40f, both run at 4abd1de, TRUST=separated, model qwen2.5:7b-instruct-q4_K_M (pinned, hash-checked; no cloud keys). `MODEL=qwen2.5:7b-instruct-q4_K_M integrations/moat/run.sh integrations/moat/results/run7-qwen7b-plain 5` -> runs=50 failures=0; `AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M integrations/moat/run.sh integrations/moat/results/run8-qwen7b-langgraph 5` -> runs=50 failures=0. Verdict patterns identical to run6. sealed_records 9/9; live 14/14; unit 34/34; separated_dp 4/4; python: prepare_moat_model 11/11, check_run 9/9, agent_langgraph 11/11. 4abd1de message misstates smoke turns (3, actually 2): disclosed in MOAT_EVIDENCE |
-| T7 Evidence visible to reviewers (README, PR description) | TODO | |
+| T7 Evidence visible to reviewers (README, PR description) | DONE | README section 64d444f: links MOAT_EVIDENCE.md, one-command reproduction `cargo test -p aip-moat --test sealed_records` -> 9 passed, 0 failed (no root, no model), limits copied verbatim. PR to main opened from this branch, not merged; its description lists every task's result, test counts and open limits |
 
 ## Task definitions
 
