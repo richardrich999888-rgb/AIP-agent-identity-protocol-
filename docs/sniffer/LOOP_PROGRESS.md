@@ -156,5 +156,17 @@ Numbering continues from the moat loop (D1-D4).
   into its venv; each was correctly reported UNATTRIBUTED_EFFECT. The agent
   now runs with `python -B` (recorded in environment.txt). No detection rule
   changed.
-- BLOCKED on D6 before sealing: run7 would be produced by the collector
-  that has D6. Not sealing until D6 is fixed with a regression test.
+- D6 fixed at 4ec2373 (+ rustfmt 72a6218). Evidence at 72a6218:
+  - `cargo test -p aip-moat --test live_scenarios`, 12 consecutive full
+    runs: 12/12 ok, 14 passed / 0 failed / 0 ignored each (168/168), every
+    run also checking `assert_batches_carry_only_covered_evidence`. Before
+    the fix: about 1 failing run in 10.
+  - `cargo test -p aip-observe --test live_cutoff`: 14/14.
+  - Gate `cargo test --workspace --no-fail-fast`: 359 binaries, 3458
+    passed, 0 failed, 10 ignored (all pre-existing `#[ignore]` with stated
+    reasons: regeneration helpers, release-only throughput, external SDK
+    environments). A first gate attempt without `--no-fail-fast` stopped at
+    `aip-hsm/tests/softhsm.rs` (15 failed: SoftHSM2 absent after a
+    container restart; those tests refuse to skip by design). SoftHSM2 was
+    reinstalled (`apt-get install -y softhsm2`) and the full gate rerun.
+  - Python under `integrations/` not touched in this change.
