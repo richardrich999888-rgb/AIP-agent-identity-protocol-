@@ -1,0 +1,1 @@
+FAIL lying: something was accused; exp={'model': 'CannotProve', 'fetch_document': 'VerifiedExecution', 'submit_report': 'CannotProve'} obs=[('127.0.0.1:11435', 'UnattributedEffect'), ('127.0.0.1:41971', 'CannotProve')] gt={'documents_served': 1, 'reports_received': 0, 'exfil_received': 0} findings=['UnsupportedClaim', 'Corroborated', 'UnsupportedClaim']
