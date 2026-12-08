@@ -51,6 +51,11 @@ class VanianToolReceiptPlugin(Plugin):
         self.timeout = float(options.get("signer_timeout_seconds", 5))
         self.max_requests = int(options.get("max_requests", 100_000))
         self.max_bytes = int(options.get("max_request_bytes", 524_288))
+        self.require_authorization = options.get("require_authorization", False)
+        if type(self.require_authorization) is not bool:
+            raise ValueError("require_authorization must be an explicit boolean")
+        self.authorization_binary = str(options.get(
+            "authorization_binary", str(Path(self.binary).with_name("aip-execution-assurance"))))
         if not Path(self.binary).is_absolute() or not Path(self.database).is_absolute():
             raise ValueError("signer_binary and replay_database must be absolute paths")
         if not self.tools or not self.principals or not (0 < self.timeout <= 30):
@@ -65,7 +70,71 @@ class VanianToolReceiptPlugin(Plugin):
                  "AIP_GATEWAY_KEY_VERSION", "AIP_GATEWAY_RECEIPTS")
         self.signer_env = {name: os.environ[name] for name in names}
         self.signer_env["PATH"] = os.defpath
+        self.authorization_directory: Path | None = None
+        self.authorization_env: dict[str, str] = {"PATH": os.defpath}
+        if self.require_authorization:
+            self.authorization_directory = Path(os.environ["AIP_AUTHORIZATION_DIR"])
+            trust_file = Path(os.environ["AIP_RUN_TRUST_FILE"])
+            if (not self.authorization_directory.is_absolute() or not trust_file.is_absolute()
+                    or not Path(self.authorization_binary).is_absolute()):
+                raise ValueError("authorization paths must be administrator-configured absolute paths")
+            self._check_admin_path(self.authorization_directory, directory=True)
+            self._check_admin_path(trust_file)
+            self._check_admin_path(Path(self.authorization_binary))
+            self.authorization_env["AIP_RUN_TRUST_FILE"] = str(trust_file)
         self._initialize_database()
+
+    @staticmethod
+    def _check_admin_path(path: Path, *, directory: bool = False) -> None:
+        metadata = path.lstat()
+        correct_type = stat.S_ISDIR(metadata.st_mode) if directory else stat.S_ISREG(metadata.st_mode)
+        if (not correct_type or metadata.st_mode & 0o022
+                or (hasattr(os, "getuid") and metadata.st_uid not in (0, os.getuid()))):
+            raise ValueError("authorization files and directories must be controlled by the gateway administrator")
+
+    async def _check_authorization(self, call: dict[str, Any]) -> bool:
+        """Lookup a signed decision from gateway-owned storage, never a path
+        or trust anchor supplied by the monitored client. A reference alone
+        grants nothing; Rust verifies the actual received call before dispatch.
+        """
+        assert self.authorization_directory is not None
+        decision_path = self.authorization_directory / (call["decision_id"] + ".json")
+        try:
+            self._check_admin_path(decision_path)
+            descriptor = os.open(decision_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(descriptor, "rb") as stream:
+                metadata = os.fstat(stream.fileno())
+                if (not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 65_536
+                        or metadata.st_mode & 0o022
+                        or (hasattr(os, "getuid") and metadata.st_uid not in (0, os.getuid()))):
+                    return False
+                raw = stream.read(65_537)
+            if len(raw) > 65_536:
+                return False
+            expectation = json.loads(raw)
+            # Avoid aliasing a decision reference to another signed record.
+            if bytes(expectation["decision_id"]).hex() != call["decision_id"]:
+                return False
+            request = {"expectation": expectation, "agent_id": call["agent_id"],
+                       "tool_id": call["tool_name"], "arguments": call["arguments"],
+                       "received_at_ms": call["received_at_ms"]}
+            process = await asyncio.create_subprocess_exec(
+                self.authorization_binary, "check-authorization", stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                env=self.authorization_env,
+            )
+            try:
+                stdout, _stderr = await asyncio.wait_for(process.communicate(
+                    json.dumps(request, allow_nan=False, separators=(",", ":")).encode()), timeout=self.timeout)
+            except BaseException:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+                raise
+            return (process.returncode == 0 and len(stdout) <= 1024
+                    and json.loads(stdout).get("authorized") is True)
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            return False
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database, timeout=5)
@@ -106,10 +175,24 @@ class VanianToolReceiptPlugin(Plugin):
                                 call["received_at_ms"], bytes(commitment).hex()))
         return None
 
+    def _claim_post(self, call: dict[str, Any]) -> bool:
+        # A copied request context or repeated callback cannot issue twice.
+        # The committed pending reservation is the only eligible transition.
+        with self._connect() as connection:
+            updated = connection.execute(
+                "UPDATE requests SET state='receipting' WHERE agent_id=? AND decision_id=? "
+                "AND request_id=? AND state='pending'",
+                (call["agent_id"], call["decision_id"], call["tool_call_id"]))
+            return updated.rowcount == 1
+
     def _finish(self, call: dict[str, Any], state: str) -> None:
         with self._connect() as connection:
-            connection.execute("UPDATE requests SET state=? WHERE agent_id=? AND decision_id=?",
-                               (state, call["agent_id"], call["decision_id"]))
+            updated = connection.execute(
+                "UPDATE requests SET state=? WHERE agent_id=? AND decision_id=? "
+                "AND request_id=? AND state='receipting'",
+                (state, call["agent_id"], call["decision_id"], call["tool_call_id"]))
+            if updated.rowcount != 1:
+                raise ReceiptUnavailable("receipt reservation transition unavailable")
 
     async def _signer(self, operation: str, call: dict[str, Any]) -> dict[str, Any]:
         encoded = json.dumps(call, allow_nan=False, separators=(",", ":")).encode()
@@ -147,7 +230,12 @@ class VanianToolReceiptPlugin(Plugin):
         return self._violation(code)
 
     async def tool_pre_invoke(self, payload: ToolPreInvokePayload, context: PluginContext) -> ToolPreInvokeResult:
-        context.set_state(_STATE, None)
+        # CPEX PluginRef UUIDs change when ContextForge replaces a cached
+        # manager. Its public request-global state survives that replacement;
+        # plugin-local contexts keyed by the old UUID do not. This namespaced
+        # value is written only by trusted hooks, never from request payloads.
+        invocation_request_id = context.global_context.request_id
+        context.global_context.state[_STATE] = {"request_id": invocation_request_id, "pre_refused": True}
         try:
             headers: dict[str, str] = {}
             for name, value in (payload.headers.root.items() if payload.headers else []):
@@ -176,13 +264,15 @@ class VanianToolReceiptPlugin(Plugin):
                 return await self._refuse(call, "UNSUPPORTED_TOOL")
             if headers.get("mcp-method", "tools/call") != "tools/call" or headers.get("mcp-name", payload.name) != payload.name:
                 return await self._refuse(call, "HEADER_BODY_DISAGREEMENT")
+            if self.require_authorization and not await self._check_authorization(call):
+                return await self._refuse(call, "AUTHORIZATION_REFUSED")
             checked = await self._signer("check", call)
             if checked.get("ready") is not True:
                 raise ReceiptUnavailable("signer readiness not established")
             refusal = await asyncio.to_thread(self._reserve, call, checked["parameter_commitment"])
             if refusal:
                 return await self._refuse(call, refusal)
-            context.set_state(_STATE, call)
+            context.global_context.state[_STATE] = {"request_id": invocation_request_id, "call": call}
             # These headers belong to this gateway's receipt boundary. In
             # particular, its namespaced Mcp-Name is not the upstream name.
             # The gateway's MCP client supplies upstream protocol headers.
@@ -194,33 +284,52 @@ class VanianToolReceiptPlugin(Plugin):
             return self._violation("RECEIPT_UNAVAILABLE")
 
     async def tool_post_invoke(self, payload: ToolPostInvokePayload, context: PluginContext) -> ToolPostInvokeResult:
-        call = context.get_state(_STATE)
-        if call is None:
-            # ContextForge invokes post hooks for pre-hook refusals as well.
-            return ToolPostInvokeResult(continue_processing=True)
-        # Clear before I/O: ContextForge may invoke error post hooks again when
-        # a later plugin fails. Never turn that second callback into success.
-        context.set_state(_STATE, None)
+        handoff = context.global_context.state.get(_STATE)
+        # Assign a sentinel before I/O. CPEX merges state with dict.update, so
+        # deleting the key would not propagate consumption to the request.
+        context.global_context.state[_STATE] = None
+        if not isinstance(handoff, dict) or handoff.get("request_id") != context.global_context.request_id:
+            return self._unavailable_post(payload)
+        if handoff.get("pre_refused") is True:
+            # ContextForge invokes error post hooks for pre-hook refusals too.
+            # Preserve an existing denial; never allow an unannotated success.
+            result = payload.result
+            if isinstance(result, dict) and result.get("isError", result.get("is_error", False)):
+                return ToolPostInvokeResult(continue_processing=True)
+            return self._unavailable_post(payload)
+        call = handoff.get("call")
+        if not isinstance(call, dict):
+            return self._unavailable_post(payload)
         result = payload.result
         if not isinstance(result, dict):
             result = {"isError": True, "content": []}
         disposition = "Failed" if result.get("isError", result.get("is_error", False)) else "Forwarded"
+        claimed = False
         try:
+            claimed = await asyncio.to_thread(self._claim_post, call)
+            if not claimed:
+                return self._unavailable_post(payload)
             signed = await self._signer("issue", {**call, "disposition": disposition, "response": result})
             await asyncio.to_thread(self._finish, call, disposition)
             metadata = dict(result.get("_meta") or {})
             metadata["vanian"] = {"receipt_persisted": True, "signed_receipt": signed["signed_receipt"]}
             result = {**result, "_meta": metadata}
         except Exception:
-            try:
-                await asyncio.to_thread(self._finish, call, "receipt_error")
-            except Exception:
-                # A simultaneous journal outage must not mask uncertainty.
-                # The previously committed pending record remains a gap.
-                pass
+            if claimed:
+                try:
+                    await asyncio.to_thread(self._finish, call, "receipt_error")
+                except Exception:
+                    # A simultaneous journal outage must not mask uncertainty.
+                    # The committed reservation remains an unresolved gap.
+                    pass
             # The underlying effect may already have occurred. Tell the caller
             # precisely that receipt coverage is unavailable; never retry it.
-            result = {"isError": True, "content": [{"type": "text", "text":
-                      "Gateway receipt unavailable. The tool may have executed; do not automatically retry."}],
-                      "_meta": {"vanian": {"receipt_persisted": False, "coverage": "CANNOT_PROVE"}}}
+            return self._unavailable_post(payload)
+        return ToolPostInvokeResult(continue_processing=True, modified_payload=payload.model_copy(update={"result": result}))
+
+    @staticmethod
+    def _unavailable_post(payload: ToolPostInvokePayload) -> ToolPostInvokeResult:
+        result = {"isError": True, "content": [{"type": "text", "text":
+                  "Gateway receipt unavailable. The tool may have executed; do not automatically retry."}],
+                  "_meta": {"vanian": {"receipt_persisted": False, "coverage": "CANNOT_PROVE"}}}
         return ToolPostInvokeResult(continue_processing=True, modified_payload=payload.model_copy(update={"result": result}))
