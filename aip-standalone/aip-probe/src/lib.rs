@@ -11,5 +11,8 @@
 
 pub mod config;
 pub mod enrollment;
+pub mod filter;
 pub mod keyfile;
 pub mod sensors;
+
+pub mod spool;

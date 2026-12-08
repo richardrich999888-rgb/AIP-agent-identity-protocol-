@@ -54,7 +54,10 @@ fn collect_until(
     let mut batches = Vec::new();
     for _ in 0..20 {
         std::thread::sleep(std::time::Duration::from_millis(60));
-        let batch = sensors.collect_batch(from, now_ms());
+        // A read error refuses the run; the test must surface it, not retry.
+        let batch = sensors
+            .collect_batch(from, now_ms())
+            .expect("sensor acquisition");
         from = batch.claimed_to_ms;
         let complete = found(&batch);
         batches.push(batch);

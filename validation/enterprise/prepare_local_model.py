@@ -23,6 +23,49 @@ MANIFEST_MEDIA_TYPE = 'application/vnd.docker.distribution.manifest.v2+json'
 # reviewed bytes; do not invent digest-qualified `ollama pull` semantics.
 MANIFEST_URL = ('https://registry.ollama.ai/v2/library/llama3.2/blobs/sha256:'
                 + MANIFEST_SHA256)
+# Read bound for a reviewed manifest whose exact length has not been recorded.
+# Ollama v2 manifests are under 1 KiB; this only stops an unbounded read.
+MANIFEST_READ_CAP = 64 * 1024
+# Reviewed choices only. The default and exported constants retain the
+# existing LangGraph/loan profile; Agent Zero opts in explicitly.
+#
+# `manifest_bytes` is pinned only where the original document's length was
+# recorded from primary evidence; `manifest_url` only where a content-addressed
+# fetch route was reviewed. Absent keys mean "not reviewed", never "skipped":
+# the SHA-256 pin, schema check and every-blob check still apply.
+DEFAULT_MODEL_PROFILE = 'llama32-1b'
+MODEL_PROFILES = {
+    DEFAULT_MODEL_PROFILE: {'model': MODEL, 'manifest_sha256': MANIFEST_SHA256,
+        'manifest_bytes': MANIFEST_SIZE, 'manifest_url': MANIFEST_URL,
+        'family': 'llama3.2', 'tag': '1b', 'license': 'Llama 3.2 Community License'},
+    'agent-zero-qwen25-coder-15b': {
+        'model': 'qwen2.5-coder:1.5b-instruct',
+        'manifest_sha256': 'd7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668',
+        'family': 'qwen2.5-coder', 'tag': '1.5b-instruct', 'license': 'Apache-2.0'},
+    'agent-zero-qwen3-4b-instruct-2507': {
+        'model': 'qwen3:4b-instruct-2507-q4_K_M',
+        'manifest_sha256': '0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0',
+        # 859 bytes: validation/enterprise/results/OPEN_SOURCE_AGENTS_20261101/
+        # candidate-model-review/qwen3-4b-instruct-2507-q4_K_M.manifest.json
+        'manifest_bytes': 859,
+        'family': 'qwen3', 'tag': '4b-instruct-2507-q4_K_M', 'license': 'Apache-2.0',
+        'model_blob_sha256': '85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9',
+        'model_blob_bytes': 2497280480},
+}
+
+
+def model_profile(name=DEFAULT_MODEL_PROFILE):
+    try:
+        return dict(MODEL_PROFILES[name])
+    except (KeyError, TypeError) as error:
+        raise ValueError('unknown reviewed public model profile') from error
+
+
+def manifest_paths(profile):
+    suffix = '/library/' + profile['family'] + '/' + profile['tag']
+    return ('manifests/registry.ollama.ai' + suffix,
+            'manifests-v2/ollama.com' + suffix)
+
 URL = f'https://github.com/ollama/ollama/releases/download/v{VERSION}/ollama-linux-amd64.tar.zst'
 CPU_FILE = re.compile(r'lib/ollama/(?:llama-server|lib(?:ggml(?:-(?:base|cpu[^/]*|blas))?|llama(?:-common|-server-impl)?|mtmd|gomp|omp|stdc\+\+|gcc_s)\.so(?:\.[0-9.]+)?)\Z')
 
@@ -32,9 +75,12 @@ def sha(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def validate_manifest_bytes(data):
+def validate_manifest_bytes(data, profile=None):
     """Accept only the original reviewed document, never a rewritten GC anchor."""
-    if len(data) != MANIFEST_SIZE or hashlib.sha256(data).hexdigest() != MANIFEST_SHA256:
+    profile = model_profile() if profile is None else profile
+    expected = profile.get('manifest_bytes')
+    if ((expected is not None and len(data) != expected)
+            or hashlib.sha256(data).hexdigest() != profile['manifest_sha256']):
         raise ValueError('model tag changed; reviewed manifest digest/length required')
     value = json.loads(data)
     if value.get('schemaVersion') != 2 or value.get('mediaType') != MANIFEST_MEDIA_TYPE:
@@ -42,31 +88,42 @@ def validate_manifest_bytes(data):
     return value
 
 
-def fetch_reviewed_manifest():
-    """Bound the immutable public metadata fetch before downloading any weights."""
-    request = urllib.request.Request(MANIFEST_URL, headers={'Accept': 'application/octet-stream'})
+def fetch_reviewed_manifest(profile=None):
+    """Bound the immutable public metadata fetch before downloading any weights.
+
+    Only for a profile whose content-addressed route was reviewed; returns None
+    otherwise, and the post-pull `verify_model` remains the binding check.
+    """
+    profile = model_profile() if profile is None else profile
+    url = profile.get('manifest_url')
+    if url is None:
+        return None
+    request = urllib.request.Request(url, headers={'Accept': 'application/octet-stream'})
     with urllib.request.urlopen(request, timeout=30) as response:
-        data = response.read(MANIFEST_SIZE + 1)
-    validate_manifest_bytes(data)
+        data = response.read(profile.get('manifest_bytes', MANIFEST_READ_CAP) + 1)
+    validate_manifest_bytes(data, profile)
     return data
 
 
-def read_reviewed_manifest(models):
+def read_reviewed_manifest(models, profile=None):
     """Validate the runtime's selected manifest; does not attest model blobs."""
-    legacy = models / 'manifests/registry.ollama.ai/library/llama3.2/1b'
-    current = models / 'manifests-v2/ollama.com/library/llama3.2/1b'
+    profile = model_profile() if profile is None else profile
+    legacy_path, current_path = manifest_paths(profile)
+    legacy = models / legacy_path
+    current = models / current_path
     if current.exists() or current.is_symlink():
         # Ollama 0.40 stores the original registry document as a blob and
         # links its v2 name to it. The legacy file is a DIFFERENT downgrade
         # anchor with extra GC-reference layers, not the running manifest.
-        expected_blob = models / 'blobs' / ('sha256-' + MANIFEST_SHA256)
+        expected_blob = models / 'blobs' / ('sha256-' + profile['manifest_sha256'])
         if current.resolve(strict=True) != expected_blob.resolve(strict=True):
             raise ValueError('v2 model name does not reference the reviewed content-addressed blob')
         manifest = current
     else:
         manifest = legacy
     with manifest.open('rb') as stream:
-        return validate_manifest_bytes(stream.read(MANIFEST_SIZE + 1))
+        return validate_manifest_bytes(
+            stream.read(profile.get('manifest_bytes', MANIFEST_READ_CAP) + 1), profile)
 
 
 def verify_model_blob(models, layer):
@@ -79,8 +136,15 @@ def verify_model_blob(models, layer):
         raise ValueError('model layer content/size mismatch')
 
 
-def verify_model(models):
-    value = read_reviewed_manifest(models)
+def verify_model(models, profile_name=DEFAULT_MODEL_PROFILE):
+    profile = model_profile(profile_name)
+    value = read_reviewed_manifest(models, profile)
+    if 'model_blob_sha256' in profile:
+        weights = [layer for layer in value['layers']
+                   if layer.get('mediaType') == 'application/vnd.ollama.image.model']
+        if (len(weights) != 1 or weights[0]['digest'] != 'sha256:' + profile['model_blob_sha256']
+                or weights[0]['size'] != profile['model_blob_bytes']):
+            raise ValueError('model weight layer differs from the explicit reviewed asset pin')
     for layer in [value['config'], *value['layers']]:
         verify_model_blob(models, layer)
     return value
@@ -103,12 +167,17 @@ def publish_runtime(root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root', type=Path, required=True)
+    p.add_argument('--model-profile', choices=sorted(MODEL_PROFILES), default=DEFAULT_MODEL_PROFILE)
     args = p.parse_args()
+    profile = model_profile(args.model_profile)
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         raise ValueError('this pin is Linux x86_64 only')
     root = args.root.resolve(); root.mkdir(parents=True, exist_ok=False)
-    reviewed_manifest = fetch_reviewed_manifest()
-    (root / 'reviewed-manifest.json').write_bytes(reviewed_manifest)
+    # Fetch the profile's OWN reviewed manifest, never the default's: a Qwen
+    # run must not record the llama document as its reviewed source.
+    reviewed_manifest = fetch_reviewed_manifest(profile)
+    if reviewed_manifest is not None:
+        (root / 'reviewed-manifest.json').write_bytes(reviewed_manifest)
     archive = root / 'ollama-linux-amd64.tar.zst'
     digest = hashlib.sha256(); total = 0
     with urllib.request.urlopen(URL, timeout=90) as response, archive.open('wb') as output:
@@ -150,17 +219,17 @@ def main():
                     time.sleep(0.2)
             else:
                 raise TimeoutError('local CPU runtime readiness timeout')
-            subprocess.run([str(root / 'bin/ollama'), 'pull', MODEL], env=environment,
+            subprocess.run([str(root / 'bin/ollama'), 'pull', profile['model']], env=environment,
                            stdout=log, stderr=log, check=True, timeout=600)
             layout = []
-            for relative in ('manifests/registry.ollama.ai/library/llama3.2/1b', 'manifests-v2/ollama.com/library/llama3.2/1b'):
+            for relative in manifest_paths(profile):
                 candidate = models / relative
                 if candidate.exists():
                     layout.append({'path':relative,'target':str(candidate.resolve().relative_to(models)),
                                    'sha256':sha(candidate),'bytes':candidate.stat().st_size,
                                    'public_manifest':json.loads(candidate.read_text())})
             (root / 'model-manifest-layout.json').write_text(json.dumps(layout,indent=2)+'\n')
-            manifest = verify_model(models)
+            manifest = verify_model(models, args.model_profile)
         finally:
             server.terminate()
             try:
@@ -168,9 +237,11 @@ def main():
             except subprocess.TimeoutExpired:
                 server.kill(); server.wait()
     pin = {'ollama_version': VERSION, 'archive_url': URL, 'archive_sha256': ARCHIVE_SHA256,
-           'archive_bytes': ARCHIVE_SIZE, 'extracted_cpu_members': selected, 'model': MODEL,
-           'manifest_sha256': MANIFEST_SHA256, 'manifest_bytes': MANIFEST_SIZE,
-           'manifest_source_url': MANIFEST_URL, 'manifest': manifest, 'every_blob_hash_verified': True,
+           'archive_bytes': ARCHIVE_SIZE, 'extracted_cpu_members': selected, 'model': profile['model'],
+           'model_profile': args.model_profile, 'model_license': profile['license'],
+           'manifest_sha256': profile['manifest_sha256'], 'manifest_bytes': profile.get('manifest_bytes'),
+           'manifest_source_url': profile.get('manifest_url'), 'manifest': manifest,
+           'every_blob_hash_verified': True,
            'cloud_inference': 'disabled', 'api_credentials_used': False, 'model_api_spend_cap': 0,
            'source_authority': 'operator_verified_public_distribution'}
     publish_runtime(root)
