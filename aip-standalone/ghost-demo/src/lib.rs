@@ -974,7 +974,8 @@ impl Observer {
                 }
             }
             if faulted {
-                self.probe.record_source_fault(SourceMechanism::ProcConnector);
+                self.probe
+                    .record_source_fault(SourceMechanism::ProcConnector);
             }
         }
         if let Some(watch) = self.fanotify.as_mut() {

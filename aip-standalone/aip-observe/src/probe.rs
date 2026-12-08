@@ -1063,13 +1063,12 @@ impl ProcfsProbe {
             self.live_published_seq += 1;
             event.probe_seq = self.live_published_seq;
         }
-        (batch.probe_seq_first, batch.probe_seq_last) = if batch.kernel_events.is_empty()
-            && batch.observations.is_empty()
-        {
-            (self.live_published_seq, self.live_published_seq)
-        } else {
-            (first, self.live_published_seq)
-        };
+        (batch.probe_seq_first, batch.probe_seq_last) =
+            if batch.kernel_events.is_empty() && batch.observations.is_empty() {
+                (self.live_published_seq, self.live_published_seq)
+            } else {
+                (first, self.live_published_seq)
+            };
         batch
     }
 
