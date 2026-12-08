@@ -114,12 +114,12 @@ packages are not yet published through the existing Sigstore release workflow.
 | --- | --- |
 | Clean supported Linux installation and service startup | `BLOCKED_BY_INFRASTRUCTURE` in this local run; packaging tests are not an install qualification |
 | Genuinely separate independently administered collector | `BLOCKED_BY_INFRASTRUCTURE`; local processes/containers do not establish it |
-| Genuine AI workload | LangGraph + real local model + actual MCP read executed; current Linux kernel observation of that same run remains blocked |
+| Genuine AI workload | LangGraph + real local model + actual MCP read executed (gateway path, without kernel observation of that run). Separately, in the moat harness: LangGraph 1.2.25 on the pinned qwen2.5 7B (Q4_K_M, digest `845dbda0…`) with kernel-tracepoint observation of the same run, sealed as `integrations/moat/results/run10-langgraph-7b-same-run` (30/30); no MCP gateway in that path |
 | Kernel evidence and signed collector archive | Fresh five-act RBI rehearsal passed on disposable hosted Linux in run `40672603812`; this is not the genuine LangGraph gateway run or a qualified bank-host installation |
 | Supported MCP gateway tool integration | Passed on exact pinned ContextForge profile; production authentication/TLS/plugin combinations are unvalidated |
 | Authorized API/SDK/MCP evidence retrieval | Passed against actual service with real signed collector fixtures and engine verdicts; those fixtures are not the local LangGraph run |
 | Offline independent verification | Current gateway checks, historical observer mutation regression and fresh RBI offline checks passed; fresh institutional anchors/deployment still needed |
-| Complete same-run authorization/observation/receipt/verdict join | `IMPLEMENTED_BUT_NOT_INTEGRATED` at product/workload level; no substitute unit test is presented as a full-system pass |
+| Complete same-run authorization/observation/receipt/verdict join | Moat harness path: `PASSED` (run10, 30/30 runs, 6 scenarios x 5): per action one bundle holding the decision point's signed `ExpectedExecution`, the collector's signed batch digests and health, and the reconciler's signed verdict, each from its own process; `aip-moat verify --require-signed` re-derives every verdict from public files in a separate process. Gateway receipt leg: not in that path, recorded as absent per bundle. Collector there is `aip-moat collector-service` on `aip-observe` sensors, one host. The product chain (`aip-probe` -> `aip-transport` -> `aip-collector`) with a gateway receipt in the same run remains `IMPLEMENTED_BUT_NOT_INTEGRATED` |
 | Two additional real delegated/coding frameworks | Launchers/harness preserved from concurrent work; current full Linux executions unvalidated |
 | External assessment and institution approval | `BLOCKED_BY_EXTERNAL_APPROVAL` |
 

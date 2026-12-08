@@ -1,0 +1,2 @@
+VERIFIED: 8 expectation verdict(s) and 8 observation verdict(s) reproduce from the services' public files in integrations/moat/results/run10-langgraph-7b-same-run/honest-5
+VERIFIED-SIGNED: 16 signed verdict(s) and 16 action bundle(s) check out under integrations/moat/results/run10-langgraph-7b-same-run/honest-5/reconciler.public.json (reconciler moat-reconciler), every signed verdict equal to its recomputation

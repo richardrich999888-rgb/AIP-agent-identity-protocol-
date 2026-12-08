@@ -9,6 +9,9 @@ target/
 # Local key material and logs — never commit
 *.key
 *.jsonl
+# ...except the agent's own action log inside a sealed moat run: it is
+# listed in that run's SHA256SUMS and holds no key material (D8).
+!integrations/moat/results/**/agent-self-log.jsonl
 
 # Local API keys (use keys.example.json as a template)
 deploy/docker/keys.json

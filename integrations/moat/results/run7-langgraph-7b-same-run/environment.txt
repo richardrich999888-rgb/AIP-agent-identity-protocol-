@@ -1,0 +1,18 @@
+date_utc=2026-12-08T19:11:51Z
+git_head=72a62184ce38407569d3d81022a43496783caceb
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=4486b6c098b72c65fd0ec7f147c456d0a7d3c25ad514779aad7200680f9c33c9
+agent=langgraph
+agent_python_flags=-B
+agent_sha256=9fb83d58d71e786d76f7231bccd7c790f01478f915ea54b868e7a37a2e3746d1
+agent_langgraph_sha256=8bdb58f778a8ae955834bfaf5332bde15432a3341a5ee841c46aec17d92bc9c3
+requirements_langgraph_sha256=65264c56b2c12309885b38961111f04f77e73f07657d37985a15ab213df793f4
+langgraph_versions=1.2.25 1.9.2
+model=qwen2.5:7b-instruct-q4_K_M
+model_version={"version":"0.40.11"}
+model_tags=[('qwen2.5:7b-instruct-q4_K_M', '845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e'), ('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5
+scenarios=honest compromised exec-honest exec-rogue write-honest write-rogue
+trust=separated
+check_run_sha256=fa63ba323e730f61c2538c7ed1f1c54f51f64adbbc8ac1057b7a9e8dbdc2dad9
+cpu_load_workers=none (0 = one per online CPU; nproc=4)

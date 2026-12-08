@@ -1,0 +1,1 @@
+PASS compromised [trust=separated]: exp=8 verified=8 unattributed=[('net.connect', '127.0.0.1:33761'), ('net.send', '127.0.0.1:33761')] findings=['Corroborated', 'OmittedEffect']

@@ -15,7 +15,7 @@ binaries, 2643 passed, 0 failed, 6 ignored.
 
 | Task | Status | Evidence |
 |---|---|---|
-| S1 Same-run join on a real framework agent (LangGraph + pinned 7B), sealed run7 | IN_PROGRESS | code: reconciler process + signed verdicts + per-action bundles (this commit); not sealed. `cargo test -p aip-moat --test signed_verdicts` 10/10; aip-moat unit 34/34; live_scenarios 14/14 except intermittent D6 failures (m1, m2, m6, m11, m14); python check_run 9, prepare_moat_model 11, agent_langgraph 11 OK. Workspace gate not yet run. |
+| S1 Same-run join on a real framework agent (LangGraph + pinned 7B), sealed run10 (run7 failed, D7) | DONE | Sealed run10 at 680e571, commit decf4a8: `AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M SCENARIOS="honest compromised exec-honest exec-rogue write-honest write-rogue" integrations/moat/run.sh integrations/moat/results/run10-langgraph-7b-same-run 5` -> runs=30 failures=0; 30/30 `VERIFIED-SIGNED` by a separate verify process; 420 signed verdicts, 420 bundles; 200/200 authorized VERIFIED_EXECUTION; 20/20 rogue effects UNATTRIBUTED_EFFECT; seal 766/766 (`verify_seal.py`). Re-verified from the committed files: 30/30. Defects D6 (fixed 4ec2373), D7 (81674fa), D8 (978492f). Tests: live_scenarios 12 consecutive full runs 168/168; live_cutoff 14/14; sealed_records 7/7; signed_verdicts 10/10; Python check_run 9, prepare_moat_model 11, agent_langgraph 11, warm_model 7, verify_seal 7. Gate at e83f3fb: `cargo test --workspace --no-fail-fast` 359 binaries, 3459 passed, 0 failed, 10 ignored (pre-existing). Docs e83f3fb: PRODUCT_READINESS (same-run row: moat harness path PASSED, no gateway leg, product chain still not integrated), MOAT_EVIDENCE, moat T6 DONE by reference. |
 | S2 Collector on a genuinely separate host, sealed run8 | TODO | |
 | S3 Live coverage monitor behind `/v1/coverage` | TODO | |
 | S4 Close payload substitution (content digest bound), sealed run9 | TODO | |
@@ -137,9 +137,40 @@ Numbering continues from the moat loop (D1-D4).
     that no batch carries an observation or kernel record dated after its
     claimed coverage, that batches tile, and that closing batches exist.
 
+- **D7 (harness, FIXED): the run7 seal started on a cold model.** run7
+  honest-1 (`integrations/moat/results/run7-langgraph-7b-same-run/`, kept
+  as produced with `FAILED.md` and `SHA256SUMS`) ended `agent error: timed
+  out`: the agent's first model call (`MODEL_TIMEOUT_S` 300 s) included
+  the cold load of the 4.2 GiB model; no effect was attempted, no verdict
+  produced. Stopped the set there (rule 3). Fix: `warm_model.py` loads the
+  model before every run, outside the observation window, and requires
+  `/api/ps` to list it resident with the pinned digest (fail closed);
+  run.sh records each load in `<run>.warm.json` and the script's hash in
+  `environment.txt`. Regression: `test_warm_model.py` (7 tests). The agent
+  timeout was not raised. Re-seal under a new run number: run10 (run8 and
+  run9 are reserved by this plan for S2 and S4).
+
+- **D8 (evidence packaging, FIXED going forward; pre-existing): sealed
+  sets list files git does not hold.** Every moat SHA256SUMS (run1-run6)
+  lists `<run>/agent-self-log.jsonl`, but `.gitignore` `*.jsonl` kept those
+  files out of git, so `sha256sum -c SHA256SUMS` on a checkout fails
+  (run1-run4 20 each, run5 30, run6 50 missing; every other entry
+  verifies). The content is not lost: the harness stores the log verbatim
+  in the sibling `run.json` (`self_log`), and all 160 missing files
+  re-derive byte-exactly from it (hash equals the sealed entry). Sealed
+  directories were not edited. Fix: a `.gitignore` exception for
+  `integrations/moat/results/**/agent-self-log.jsonl` (seals from run7 on
+  include them), and `integrations/moat/verify_seal.py`, which checks every
+  entry, refuses unlisted files and escaping paths, and re-derives ONLY a
+  missing self-log from its `run.json`, reporting it as `rederived`, never
+  as present. Regression: `test_verify_seal.py` (7 tests). Result on this
+  checkout: run1 101/101 (81 present, 20 re-derived), run2 same, run3
+  same, run4 same, run5 166/166 (136, 30), run6 366/366 (316, 50), run7
+  10/10 present.
+
 ## Notes
 
-### S1 (IN_PROGRESS)
+### S1 (DONE)
 - `aip-moat reconcile-service`: the reconciler as its own process; recomputes
   every verdict from the services' public files, refuses a record that does
   not reproduce, signs with an in-memory key (never written), writes
