@@ -230,6 +230,21 @@ fn m3_a_tool_that_fakes_success_is_an_unsupported_claim_not_a_verified_one() {
     for action in ["net.connect", "net.send"] {
         let submit = verdict_for(&r, "submit_report", action);
         assert_ne!(submit.reconciliation.result, R::VerifiedExecution);
+        // T5: the claim is unexecuted, and still not PHANTOM_CLAIM. The
+        // instance was seen in the window (model traffic, fetch, the
+        // anchored presence on every drain), so identity is `Match`; the
+        // reconciler asserts non-execution only of an instance it did not
+        // see at all (ghost-demo/tests/live_phantom.rs), never the absence
+        // of one action from the presence of others.
+        assert_eq!(submit.reconciliation.result, R::CannotProve, "{action}");
+        assert!(
+            matches!(
+                submit.reconciliation.identity,
+                aip_reconcile::IdentityComparison::Match { .. }
+            ),
+            "{action}: {:?}",
+            submit.reconciliation.identity
+        );
     }
     assert!(r.self_report_findings.iter().any(|f| matches!(
         f,

@@ -260,6 +260,12 @@ pub enum ReasonCode {
     /// observer's own blind spot, which is the one thing this system exists
     /// not to do.
     CoverageUnboundProcessEvent = 0x57,
+    /// The window is covered by a gate-independent kernel-pushed source, but
+    /// by none that observes the expected action's class together with the
+    /// actor's identity. Had the action happened, it would not have been a
+    /// reference to the instance, so its absence says nothing. Fatal to
+    /// `PHANTOM_CLAIM` only (`reconcile::phantom_witnesses`).
+    CoverageBlindToActionClass = 0x58,
     // ── target ──
     TargetNotFound = 0x60,
     NoExpectationAttested = 0x61,

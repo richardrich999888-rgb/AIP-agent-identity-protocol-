@@ -9,6 +9,7 @@
 //! upgraded.
 
 use aip_authorize::{
+    fs_write_action, net_connect_action, net_send_action, process_exec_action,
     verify_expected_execution, verify_expected_execution_for_agent, ExpectedExecution,
     ExpectedVerifyError,
 };
@@ -1067,7 +1068,7 @@ fn recompute_coverage(
     w: &CoverageWindow,
     health_emitted_at_ms: u64,
     tolerance_ms: u64,
-) -> Result<(), ReasonCode> {
+) -> Result<Vec<SourceMechanism>, ReasonCode> {
     // The window may not extend past the moment the observer last spoke.
     if w.to_ms > health_emitted_at_ms.saturating_add(tolerance_ms) {
         return Err(ReasonCode::CoverageEndsAfterHealth);
@@ -1108,11 +1109,12 @@ fn recompute_coverage(
     // *process* never appeared needs kernel-pushed **lifecycle** coverage
     // (the process-event connector); a socket-state stream is kernel-pushed
     // too but says nothing about processes, so it does not qualify.
-    let lifecycle_covered = used
+    let covering: Vec<SourceMechanism> = used
         .iter()
         .map(|b| b.batch.active_mechanisms.clone())
         .reduce(|acc, m| acc.into_iter().filter(|x| m.contains(x)).collect())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let lifecycle_covered = covering
         .iter()
         .any(SourceMechanism::covers_process_lifecycle);
     if !lifecycle_covered {
@@ -1147,7 +1149,53 @@ fn recompute_coverage(
     }) {
         return Err(ReasonCode::CoverageUnboundProcessEvent);
     }
-    Ok(())
+    Ok(covering)
+}
+
+/// The gate-independent kernel-pushed mechanisms that observe `kind`
+/// **together with the actor's identity**, for every action class this
+/// crate derives from kernel evidence; `None` for any other kind, which is
+/// never derived from kernel evidence and keeps the class-agnostic rule.
+///
+/// `PHANTOM_CLAIM` is drawn from the absence of any reference to the
+/// instance. That absence means "the action did not happen" only if the
+/// action, had it happened, would have been a reference: observed by a
+/// source a co-resident eBPF program cannot silently gate, and tied by that
+/// source to a process. Lifecycle coverage (the process connector) sees the
+/// instance's forks and execs, not its connects or writes.
+///
+/// * `ghost.fs.write.v1`: fanotify (the kernel hands over the writer's
+///   pidfd).
+/// * `ghost.process.exec.v1`: the process connector or exec-permission.
+/// * `ghost.net.connect.v1`, `ghost.net.send.v1`: none. The socket
+///   tracepoints are gate-able, and the AF_PACKET tap sees packets but not
+///   the process that sent them, so no current source can witness that an
+///   instance did not connect or send.
+pub fn phantom_witnesses(kind: &aip_types::ScopeAction) -> Option<&'static [SourceMechanism]> {
+    const NONE: &[SourceMechanism] = &[];
+    const FILE: &[SourceMechanism] = &[SourceMechanism::Fanotify];
+    const EXEC: &[SourceMechanism] = &[
+        SourceMechanism::ProcConnector,
+        SourceMechanism::ExecPermission,
+    ];
+    if *kind == net_connect_action() || *kind == net_send_action() {
+        Some(NONE)
+    } else if *kind == fs_write_action() {
+        Some(FILE)
+    } else if *kind == process_exec_action() {
+        Some(EXEC)
+    } else {
+        None
+    }
+}
+
+/// Whether `covering` (the mechanisms recomputed as live over the whole
+/// window) includes a witness for `kind` (see [`phantom_witnesses`]).
+fn covering_witnesses(kind: &aip_types::ScopeAction, covering: &[SourceMechanism]) -> bool {
+    match phantom_witnesses(kind) {
+        None => true,
+        Some(w) => w.iter().any(|m| covering.contains(m)),
+    }
 }
 
 // ─── Entry point 1: an expectation against observation ───
@@ -1460,7 +1508,9 @@ pub fn reconcile_expectation(
             //   d. the supplied contiguous chain spanning the window;
             //   e. that same chain, re-derived, showing gap-free coverage by
             //      one probe run with a kernel-pushed source, ending no later
-            //      than the collector's own signed clock.
+            //      than the collector's own signed clock;
+            //   f. a covering source that observes the claimed action class
+            //      with the actor's identity (`phantom_witnesses`).
             // (a)–(c) are the collector's derived claims; (d)–(e) are the
             // reconciler recomputing them from the batches it holds.
             if !draft.availability.is_covered() {
@@ -1475,13 +1525,19 @@ pub fn reconcile_expectation(
             if !batches_span(&obs.batches, &window) {
                 return draft.cannot_prove(ReasonCode::ObservationSetIncomplete);
             }
-            if let Err(reason) = recompute_coverage(
+            let covering = match recompute_coverage(
                 &obs.batches,
                 &window,
                 obs.health.emitted_at_ms,
                 ctx.window_tolerance_ms,
             ) {
-                return draft.cannot_prove(reason);
+                Ok(c) => c,
+                Err(reason) => return draft.cannot_prove(reason),
+            };
+            // f. that chain covered by a source that would have seen the
+            //    claimed action, had it happened, as this instance's.
+            if !covering_witnesses(&ee.action_kind, &covering) {
+                return draft.cannot_prove(ReasonCode::CoverageBlindToActionClass);
             }
             draft.coverage_recomputed = true;
             draft.finish(

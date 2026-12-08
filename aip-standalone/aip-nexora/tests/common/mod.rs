@@ -83,8 +83,31 @@ pub fn authorized_for(remote: [u8; 4], port: u16) -> Authorized {
 }
 
 fn authorized_inner(remote: [u8; 4], port: u16, ttl_ms: u64) -> Authorized {
+    authorized_action(
+        net_connect_action(),
+        net_connect_parameters(NetProtocol::Tcp, &remote, port).unwrap(),
+        ttl_ms,
+    )
+}
+
+/// An authorized `ghost.process.exec.v1` of a fixed image. The phantom
+/// fixture uses it: its lifecycle (process-connector) coverage witnesses an
+/// exec, and witnesses no connect (`aip_reconcile::phantom_witnesses`).
+pub fn authorized_exec_with_ttl(ttl_ms: u64) -> Authorized {
+    authorized_action(
+        process_exec_action(),
+        process_exec_parameters(sha256(b"payments-agent helper image")),
+        ttl_ms,
+    )
+}
+
+fn authorized_action(
+    kind: aip_types::ScopeAction,
+    parameters: ActionParameters,
+    ttl_ms: u64,
+) -> Authorized {
     let scope = CapabilityScope {
-        allowed: vec![net_connect_action()],
+        allowed: vec![kind.clone()],
         denied: vec![],
     };
     let cfo_kp = generate_ed25519_keypair();
@@ -112,8 +135,8 @@ fn authorized_inner(remote: [u8; 4], port: u16, ttl_ms: u64) -> Authorized {
         agent_id: agent_aid.id.clone(),
         root_token: root.clone(),
         delegation_chain: vec![hop.clone()],
-        action_kind: net_connect_action(),
-        parameters: net_connect_parameters(NetProtocol::Tcp, &remote, port).unwrap(),
+        action_kind: kind,
+        parameters,
         execution_binding: binding(&agent_aid.id),
         requested_ttl_ms: ttl_ms,
     };
@@ -542,7 +565,7 @@ pub fn with_loss() -> Scenario {
 /// This is the only shape that can license a statement about something
 /// *not* having happened.
 pub fn phantom_claim() -> Scenario {
-    let a = authorized_with_ttl(1_000);
+    let a = authorized_exec_with_ttl(1_000);
     let mut o = Observer::new();
     let now = a.now;
     let anchor_wall = now - 10_000;

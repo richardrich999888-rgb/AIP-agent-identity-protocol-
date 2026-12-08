@@ -219,11 +219,31 @@ The split is exact: every failing run's first effect batch opened 76.6–82.1 s 
 - `aip-reconcile/tests/unattributed_under_cover.rs` `uc09`–`uc12`. Before the fix: 9 passed, 3 failed; after: 12 passed. `uc09` is run3's `honest-3` as a fixture.
 - `ghost-demo/tests/batch_tiling.rs`, live. Before: 1 passed, 2 failed; after: 3 passed.
 
+### D4. PHANTOM_CLAIM did not check that coverage could see the claimed action (security defect: false accusation; fixed)
+
+**Found:** while trying to reach `PHANTOM_CLAIM` live (T5). Not seen in any sealed run: no run reached that verdict.
+
+**Root cause:** `PHANTOM_CLAIM` needs lifecycle coverage (the netlink process connector) and a kernel-pushed source a co-resident eBPF program cannot gate. Neither check looked at the claimed action. A `net.connect`, `net.send` or `fs.write` claim reached `PHANTOM_CLAIM` on process-connector coverage, which never sees a connect, a send or a write. With the socket tracepoints blinded, an instance that connected would have been recorded as not having connected.
+
+**Fix:** for each action class derived from kernel evidence, a mechanism live over the whole window must observe that class with the actor's identity (`aip_reconcile::phantom_witnesses`):
+- `fs.write`: fanotify.
+- `process.exec`: the process connector or exec-permission.
+- `net.connect` and `net.send`: none. The AF_PACKET tap sees packets, not processes.
+
+Otherwise the result is `CANNOT_PROVE / CoverageBlindToActionClass` (new reason code `0x58`). Other action kinds keep the previous rule. The `aip-nexora` phantom fixture claimed a connect over connector coverage. It now claims an exec, and its assertions are unchanged.
+
+**Regression tests:** `aip-reconcile/tests/phantom_action_class.rs`. With the check disabled: 5 passed, 3 failed. With it: 8 passed.
+
 ## What this does NOT establish
 
 - **Separation of trust is process and key custody, not host.** From run6 the decision point, the collector and the harness are three processes, each service with its own key, and the verifier needs only their public files. All three still run on the same host as the same user (root, for the probe), and the agent runs there too. A root attacker on the host can read the services' memory, take their keys, or lie to the probe. The claim is "independent of the agent process and of the harness", not "independent of the host". Run1–run5 used one shared process.
 - **A full kernel attacker.** An attacker who can modify the kernel or its tracepoints can blind the observer. The documented design goal is `CANNOT_PROVE`, not detection (`docs/security/BLINDING_RESILIENCE.md`).
-- **Proof of absence.** In the lying scenario the verdict is `CANNOT_PROVE`, not `PHANTOM_CLAIM`. Polled coverage cannot prove an action did not happen. The record proves only that the claim is unsupported.
+- **Proof of absence (PHANTOM_CLAIM) was not reached live.** In the lying scenario the verdict is `CANNOT_PROVE`: the agent was seen in the window (model traffic, its other tools), so its identity matched, and the reconciler never infers the absence of one action from the presence of others (`live_scenarios::m3`). `PHANTOM_CLAIM` is reserved for an authorized instance never referenced over the whole window. It also needs all of:
+  - lifecycle coverage from the process connector;
+  - a covering source that ties the claimed action class to a process (D4);
+  - no process event in the window that the probe saw and could not bind, anywhere on the host.
+
+  On this host the last condition always failed. The session's own agent runtime creates short-lived threads every few seconds, and the probe cannot bind a thread that has already exited. So an idle, unseen instance's write claim is `CANNOT_PROVE / CoverageUnboundProcessEvent`, never `PHANTOM_CLAIM`. `ghost-demo/tests/live_phantom.rs` asserts whichever the evidence supports (`PHANTOM_CLAIM` only with no unbound process event in the window) and prints which held. The verdict itself is reached only in fixtures (`phantom_action_class.rs` pc05/pc06). No current source can ever support `PHANTOM_CLAIM` for a connect or a send.
 - **Payload.** The record shows *that* the agent sent bytes to an endpoint (and how many), not *what* it sent. A substituted payload to an authorized endpoint verifies (run5, `m11`).
 - **Exec and write coverage has edges.** A spawned child is bound to an instance only if it is still alive when the observer reads its exec event; the checksum tool holds its child on stdin until the drain for that reason. A child that exits first is `CANNOT_PROVE`, not detected. Fanotify events are stamped when read, not when written. Run5 has no added CPU load; run4 is the only set under load, and it is connect-only.
 - **The model barely plans.** In every run the 1B model emits both tool calls in its first turn, so its "summary" is written before it has seen the document, and there is one model call per run. The verdicts do not depend on this, but the agent is closer to a scripted caller than to an autonomous planner.
@@ -248,6 +268,9 @@ cargo test -p aip-observe --lib claims
 cargo test -p ghost-demo --test batch_tiling
 # Decision point as its own process, no kernel needed: 4 tests
 cargo test -p aip-moat --test separated_dp
+# Proof-of-absence conditions, live (2 tests, 60 s each) and fixtures (8)
+cargo test -p ghost-demo --test live_phantom -- --nocapture
+cargo test -p aip-reconcile --test phantom_action_class
 # Pure units: 34 tests
 cargo test -p aip-moat --lib
 # Expected-pattern checker used by run.sh: 9 tests

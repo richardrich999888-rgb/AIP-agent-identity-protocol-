@@ -65,7 +65,8 @@ pub use placement::{
     attribute_event, derive_placement, EventAttribution, Placement, PlacementGap, PlacementPolicy,
 };
 pub use reconcile::{
-    reconcile_expectation, reconcile_lineage, reconcile_observation, reconcile_observation_against,
+    phantom_witnesses, reconcile_expectation, reconcile_lineage, reconcile_observation,
+    reconcile_observation_against,
 };
 pub use result::{
     ActionComparison, ActionEvidenceKind, ActionEvidenceSeal, EvidenceRef, EvidenceStrength,

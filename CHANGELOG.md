@@ -6,6 +6,32 @@ versioning is [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed (a false-accusation path in `PHANTOM_CLAIM`, action class)
+- **`PHANTOM_CLAIM` could be drawn for an action no covering source could
+  have seen.** The verdict requires lifecycle coverage (the process
+  connector) and a gate-independent kernel-pushed source, but neither check
+  looked at the claimed action. A `ghost.net.connect.v1`, `ghost.net.send.v1`
+  or `ghost.fs.write.v1` claim reached `PHANTOM_CLAIM` on process-connector
+  coverage, which never sees a connect, a send or a write. With the socket
+  tracepoints blinded by a co-resident eBPF program (the attack the
+  independence rule exists for), an instance that did connect would have been
+  recorded as not having connected.
+- Fixed in the reconciler: for each action class it derives from kernel
+  evidence, some mechanism live over the whole window must observe that class
+  with the actor's identity (`aip_reconcile::phantom_witnesses`): fanotify
+  for `fs.write`; the process connector or exec-permission for `process.exec`;
+  none for `net.connect` / `net.send` (the AF_PACKET tap sees packets, not
+  processes). Otherwise `CANNOT_PROVE`, `ReasonCode::CoverageBlindToActionClass`
+  (`0x58`). Action kinds not derived from kernel evidence keep the previous
+  rule. A strict tightening: it can turn `PHANTOM_CLAIM` into `CANNOT_PROVE`,
+  never the reverse.
+- Regression: `aip-reconcile/tests/phantom_action_class.rs`, 5 passed and 3
+  failed with the check disabled, 8 passed with it. The `aip-nexora` phantom
+  fixture claimed a connect over connector coverage; it now claims an exec,
+  which that coverage witnesses (its assertions are unchanged).
+- Found while making the verdict reachable live (`ghost-demo/tests/live_phantom.rs`,
+  which also adds the process connector to the demo observer).
+
 ### Fixed (a false-accusation path in the central verdict)
 - **`PHANTOM_CLAIM` could be drawn over an execution the observer saw and
   could not identify.** The verdict says *the authorised execution never

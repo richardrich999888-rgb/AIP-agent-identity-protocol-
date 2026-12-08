@@ -35,8 +35,8 @@ use aip_crypto::{derive_aip_id, generate_ed25519_keypair, sha256};
 use aip_observe::{
     boot_clock_anchor, AgentClaim, AttestedBatch, CollectorSigner, FanotifyWatch,
     MechanismIntegrity, MonotonicNs, ObservedEffect, ObserverAttestor, ObserverTrustAnchors,
-    ProbeError, ProcessTracer, ProcfsProbe, SignedSensorHealth, SockSendTracer, SockStateTracer,
-    SocketProtocol, SourceMechanism, WireTap, FAN_CLOSE_WRITE,
+    ProbeError, ProcConnector, ProcessTracer, ProcfsProbe, SignedSensorHealth, SockSendTracer,
+    SockStateTracer, SocketProtocol, SourceMechanism, WireTap, FAN_CLOSE_WRITE,
 };
 use aip_reconcile::{
     reconcile_expectation, reconcile_observation_against, ExpectedSideCoverage, ObservationTarget,
@@ -307,6 +307,10 @@ pub struct Observer {
     /// The fanotify watch on the mount that holds the temp directory, when
     /// this observer has one (`FAN_CLOSE_WRITE`, `FAN_REPORT_PIDFD`).
     fanotify: Option<FanotifyWatch>,
+    /// The netlink process connector (fork/exec/exit pushed by the kernel,
+    /// not through a perf tracepoint), when this observer has one. The only
+    /// source of process-lifecycle coverage, which `PHANTOM_CLAIM` requires.
+    connector: Option<ProcConnector>,
     next_batch: u8,
     /// End of the interval the last batch claimed. With a kernel-pushed
     /// source attached, the next batch claims from here: the source kept
@@ -333,6 +337,12 @@ pub fn fanotify_available() -> Result<(), String> {
     FanotifyWatch::open(dir.to_str().unwrap_or("/tmp"), FAN_CLOSE_WRITE)
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Can this host provide the netlink process connector? `Err` names what is
+/// missing (`CAP_NET_ADMIN` in the initial network namespace).
+pub fn process_connector_available() -> Result<(), String> {
+    ProcConnector::open().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Can this host provide the socket-send tracepoint? `Err` names what is
@@ -499,9 +509,29 @@ impl Observer {
             wire_tap,
             send_tracer,
             fanotify,
+            connector: None,
             next_batch: 1,
             last_claimed_to_ms: None,
         }
+    }
+
+    /// Add the netlink process connector to this observer, before its first
+    /// batch: the collector intersects live mechanisms over an epoch, so a
+    /// source added later covers nothing. Fails closed, naming the source,
+    /// where the host does not permit it (`CAP_NET_ADMIN` in the initial
+    /// network namespace) or a batch was already made.
+    pub fn with_process_connector(mut self) -> Result<Self, String> {
+        if self.next_batch != 1 {
+            return Err("process connector: must be added before the first batch".into());
+        }
+        let c = ProcConnector::open().map_err(|e| format!("process connector: {e}"))?;
+        self.probe.declare_source(SourceMechanism::ProcConnector);
+        self.probe.enable_loss_counter();
+        if let Ok(anchor) = boot_clock_anchor() {
+            self.probe.declare_clock_anchor(anchor);
+        }
+        self.connector = Some(c);
+        Ok(self)
     }
 
     /// Whether this observer has the device-layer tap open.
@@ -515,12 +545,7 @@ impl Observer {
     pub fn drain_kernel_events(&mut self) {
         // Re-anchor the three clocks for this batch: a suspend since the last
         // anchor would otherwise shift the boot↔monotonic relation silently.
-        if self.tracer.is_some()
-            || self.process_tracer.is_some()
-            || self.wire_tap.is_some()
-            || self.send_tracer.is_some()
-            || self.fanotify.is_some()
-        {
+        if self.has_pushed_source() {
             if let Ok(anchor) = boot_clock_anchor() {
                 self.probe.declare_clock_anchor(anchor);
             }
@@ -627,6 +652,32 @@ impl Observer {
                 self.probe.record_lost_events(lost);
             }
         }
+        if let Some(c) = self.connector.as_ref() {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(50);
+            let hard_deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            loop {
+                match c.next_event(10) {
+                    Ok(Some(ev)) => {
+                        self.probe.ingest_kernel_event(ev);
+                        if std::time::Instant::now() >= hard_deadline {
+                            break;
+                        }
+                    }
+                    Ok(None) => {
+                        if std::time::Instant::now() >= deadline {
+                            break;
+                        }
+                    }
+                    // The receive queue overflowed (`ENOBUFS`), or the socket
+                    // failed: either way events may be missing, and the
+                    // observer must say so rather than claim a clean window.
+                    Err(_) => {
+                        self.probe.record_lost_events(1);
+                        break;
+                    }
+                }
+            }
+        }
         if let Some(watch) = self.fanotify.as_mut() {
             let deadline = std::time::Instant::now() + std::time::Duration::from_millis(50);
             let hard_deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -707,7 +758,8 @@ impl Observer {
     /// Whether any kernel-pushed source is attached, i.e. whether this
     /// observer collected continuously between two drains.
     fn has_pushed_source(&self) -> bool {
-        self.tracer.is_some()
+        self.connector.is_some()
+            || self.tracer.is_some()
             || self.process_tracer.is_some()
             || self.wire_tap.is_some()
             || self.send_tracer.is_some()
