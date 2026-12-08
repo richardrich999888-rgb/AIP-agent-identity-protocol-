@@ -3,9 +3,11 @@
 //! Not live: pure recomputation from the records' signed bytes and public
 //! keys, so it runs everywhere. Two properties:
 //!
-//! 1. Every record sealed after the D3 fix (run4, run5, run6) reproduces
-//!    exactly; run6 (trust separated) reproduces from the public files its
-//!    services wrote, not from the record's own copy of the keys.
+//! 1. Every record sealed after the D3 fix (run4, run5, run6, run10)
+//!    reproduces exactly; run6 and run10 (trust separated) reproduce from
+//!    the public files their services wrote, not from the record's own copy
+//!    of the keys, and run10's signed verdicts and per-action bundles check
+//!    under its reconciler's public file.
 //! 2. Records sealed before it (run1–run3) do NOT all reproduce: their
 //!    batches claimed the drain instant while carrying events the kernel
 //!    stamped earlier, and the current reconciler refuses to judge such an
@@ -21,6 +23,11 @@ use std::path::{Path, PathBuf};
 use aip_moat::ports::{CollectorPublic, DecisionPointPublic};
 use aip_moat::run::{PublicAnchors, RunRecord, TrustMode};
 use aip_moat::separated::{COLLECTOR_PUBLIC_FILE, DP_PUBLIC_FILE};
+use aip_moat::verdicts::{
+    record_digest, verify_signed, ActionBundle, ReconcilerPublic, SignedVerdictSet, ACTIONS_DIR,
+    RECONCILER_PUBLIC_FILE, SIGNED_VERDICTS_FILE,
+};
+use aip_reconcile::ReconciliationResult;
 use aip_moat::verify::{verify_record, verify_record_under, Mismatch};
 
 fn results_dir() -> PathBuf {
@@ -112,6 +119,57 @@ fn every_separated_trust_record_reproduces_from_its_services_public_files() {
         let m = verify_record_under(r, &published);
         assert!(m.is_empty(), "{}: {m:?}", name(p));
     }
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(p: &Path) -> T {
+    serde_json::from_slice(&std::fs::read(p).unwrap())
+        .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// run10 (S1): LangGraph on the pinned 7B model, sealed after the D6 fix.
+/// Every record reproduces from its services' public files; every signed
+/// verdict set and action bundle checks under the reconciler's public file;
+/// the verdict pattern is the one the scenarios state.
+#[test]
+fn every_same_run_record_reproduces_and_its_signed_bundles_check() {
+    let all = records("run10-langgraph-7b-same-run");
+    assert_eq!(all.len(), 30, "run10 holds 6 scenarios x 5 runs");
+    let mut bundles_total = 0usize;
+    let mut accused = 0usize;
+    for (p, r) in &all {
+        let dir = p.parent().unwrap();
+        assert_eq!(r.trust.mode, TrustMode::Separated, "{}", name(p));
+        let published = published_anchors(dir);
+        assert_eq!(published, r.anchors, "{}", name(p));
+        let reconciler: ReconcilerPublic = read_json(&dir.join(RECONCILER_PUBLIC_FILE));
+        let signed: SignedVerdictSet = read_json(&dir.join(SIGNED_VERDICTS_FILE));
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir.join(ACTIONS_DIR))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        paths.sort();
+        let bundles: Vec<ActionBundle> = paths.iter().map(|p| read_json(p)).collect();
+        let digest = record_digest(&std::fs::read(p).unwrap());
+        let m = verify_signed(r, &digest, &published, &reconciler, &signed, &bundles);
+        assert!(m.is_empty(), "{}: {m:?}", name(p));
+        bundles_total += bundles.len();
+        assert!(r
+            .expectation_verdicts
+            .iter()
+            .all(|v| v.reconciliation.result == ReconciliationResult::VerifiedExecution));
+        let hits = r
+            .observation_verdicts
+            .iter()
+            .filter(|v| v.reconciliation.result == ReconciliationResult::UnattributedEffect)
+            .count();
+        let rogue = ["compromised", "exec-rogue", "write-rogue"]
+            .iter()
+            .any(|s| name(p).contains(&format!("/{s}-")));
+        assert_eq!(hits > 0, rogue, "{}: accusations only in rogue scenarios", name(p));
+        accused += hits;
+    }
+    assert_eq!(bundles_total, 420);
+    assert_eq!(accused, 20, "compromised 2 x 5, exec-rogue 5, write-rogue 5");
 }
 
 #[test]
