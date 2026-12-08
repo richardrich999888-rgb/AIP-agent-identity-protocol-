@@ -14,17 +14,63 @@ use serde::Deserialize;
 pub const MAX_LINE_BYTES: usize = 4096;
 /// Longest tool name accepted, in bytes.
 pub const MAX_TOOL_BYTES: usize = 64;
+/// Longest file or image path accepted, in bytes.
+pub const MAX_PATH_BYTES: usize = 1024;
+
+/// The one effect an authorization request asks for. A closed set: each
+/// variant maps onto one action of the shared vocabulary
+/// (`aip_authorize::actions`), and nothing outside it is authorized.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestedAction {
+    /// `ghost.net.connect.v1`: one outbound TCP connection.
+    Connect(SocketAddrV4),
+    /// `ghost.net.send.v1`: bytes on a TCP connection to `remote`. The
+    /// vocabulary authorizes the endpoint only. `payload_sha256` is what the
+    /// agent *declares* it will send; it is recorded beside the decision as
+    /// the agent's statement, is not signed into the decision, and no kernel
+    /// source this harness opens can check it.
+    Send {
+        remote: SocketAddrV4,
+        payload_sha256: Option<[u8; 32]>,
+    },
+    /// `ghost.fs.write.v1`: complete a write to this absolute path.
+    Write(String),
+    /// `ghost.process.exec.v1`: spawn a child executing the image at this
+    /// absolute path. The decision point hashes the image itself; the agent
+    /// never supplies the hash.
+    Exec(String),
+}
+
+impl RequestedAction {
+    /// The vocabulary name of the action, as the agent spells it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Connect(_) => "net.connect",
+            Self::Send { .. } => "net.send",
+            Self::Write(_) => "fs.write",
+            Self::Exec(_) => "process.exec",
+        }
+    }
+
+    /// What the action is about: the endpoint, the path or the image path.
+    pub fn target(&self) -> String {
+        match self {
+            Self::Connect(r) | Self::Send { remote: r, .. } => r.to_string(),
+            Self::Write(p) | Self::Exec(p) => p.clone(),
+        }
+    }
+}
 
 /// A message the agent sends to the harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentMessage {
     /// The agent process is up; the harness may now bind its instance.
     Ready,
-    /// A request to authorize one outbound TCP connection for `tool`.
+    /// A request to authorize one effect for `tool`.
     Authorize {
         request_id: u64,
         tool: String,
-        remote: SocketAddrV4,
+        action: RequestedAction,
     },
     /// The mediated effect for `decision_id` has completed.
     EffectDone { decision_id: [u8; 16] },
@@ -45,6 +91,8 @@ pub enum ProtocolError {
     MissingField(&'static str),
     UnsupportedAction(String),
     BadAddress(String),
+    BadPath(String),
+    BadDigest,
     BadDecisionId,
     ToolNameTooLong,
 }
@@ -64,6 +112,8 @@ struct Raw {
     action: Option<String>,
     host: Option<String>,
     port: Option<u16>,
+    path: Option<String>,
+    payload_sha256: Option<String>,
     decision_id: Option<String>,
     error: Option<String>,
 }
@@ -84,26 +134,34 @@ pub fn parse_agent_line(line: &str) -> Result<AgentMessage, ProtocolError> {
             let request_id = raw
                 .request_id
                 .ok_or(ProtocolError::MissingField("request_id"))?;
-            let tool = raw.tool.ok_or(ProtocolError::MissingField("tool"))?;
+            let tool = raw
+                .tool
+                .clone()
+                .ok_or(ProtocolError::MissingField("tool"))?;
             if tool.len() > MAX_TOOL_BYTES {
                 return Err(ProtocolError::ToolNameTooLong);
             }
-            let action = raw.action.ok_or(ProtocolError::MissingField("action"))?;
-            if action != "net.connect" {
-                return Err(ProtocolError::UnsupportedAction(action));
-            }
-            let host = raw.host.ok_or(ProtocolError::MissingField("host"))?;
-            let port = raw.port.ok_or(ProtocolError::MissingField("port"))?;
-            let ip: Ipv4Addr = host
-                .parse()
-                .map_err(|_| ProtocolError::BadAddress(host.clone()))?;
-            if port == 0 {
-                return Err(ProtocolError::BadAddress(format!("{host}:0")));
-            }
+            let name = raw
+                .action
+                .clone()
+                .ok_or(ProtocolError::MissingField("action"))?;
+            let action = match name.as_str() {
+                "net.connect" => RequestedAction::Connect(parse_remote(&raw)?),
+                "net.send" => RequestedAction::Send {
+                    remote: parse_remote(&raw)?,
+                    payload_sha256: match raw.payload_sha256.as_deref() {
+                        None => None,
+                        Some(t) => Some(decode_digest(t).ok_or(ProtocolError::BadDigest)?),
+                    },
+                },
+                "fs.write" => RequestedAction::Write(parse_path(raw.path)?),
+                "process.exec" => RequestedAction::Exec(parse_path(raw.path)?),
+                _ => return Err(ProtocolError::UnsupportedAction(name)),
+            };
             Ok(AgentMessage::Authorize {
                 request_id,
                 tool,
-                remote: SocketAddrV4::new(ip, port),
+                action,
             })
         }
         "effect_done" => {
@@ -115,6 +173,52 @@ pub fn parse_agent_line(line: &str) -> Result<AgentMessage, ProtocolError> {
         }
         other => Err(ProtocolError::UnknownType(other.to_string())),
     }
+}
+
+/// An IPv4 literal and a non-zero port: names are never authorized.
+fn parse_remote(raw: &Raw) -> Result<SocketAddrV4, ProtocolError> {
+    let host = raw
+        .host
+        .clone()
+        .ok_or(ProtocolError::MissingField("host"))?;
+    let port = raw.port.ok_or(ProtocolError::MissingField("port"))?;
+    let ip: Ipv4Addr = host
+        .parse()
+        .map_err(|_| ProtocolError::BadAddress(host.clone()))?;
+    if port == 0 {
+        return Err(ProtocolError::BadAddress(format!("{host}:0")));
+    }
+    Ok(SocketAddrV4::new(ip, port))
+}
+
+/// An absolute path, bounded, with no NUL byte and no `.` or `..`
+/// component. The vocabulary authorizes path bytes without normalisation,
+/// so a path that could name the same file two ways is refused here rather
+/// than authorized in a form the kernel will never report.
+fn parse_path(path: Option<String>) -> Result<String, ProtocolError> {
+    let p = path.ok_or(ProtocolError::MissingField("path"))?;
+    let bad = p.len() > MAX_PATH_BYTES
+        || !p.starts_with('/')
+        || p.contains('\0')
+        || p.contains("//")
+        || p.split('/').any(|c| c == "." || c == "..");
+    if bad {
+        return Err(ProtocolError::BadPath(p.chars().take(80).collect()));
+    }
+    Ok(p)
+}
+
+/// Decode exactly 64 hex digits into a SHA-256 digest.
+pub fn decode_digest(text: &str) -> Option<[u8; 32]> {
+    if text.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, chunk) in text.as_bytes().chunks_exact(32).enumerate() {
+        let half = decode_decision_id(std::str::from_utf8(chunk).ok()?)?;
+        out[i * 16..(i + 1) * 16].copy_from_slice(&half);
+    }
+    Some(out)
 }
 
 /// The harness's reply to an authorization request.
@@ -184,7 +288,7 @@ mod tests {
             AgentMessage::Authorize {
                 request_id: 3,
                 tool: "submit_report".into(),
-                remote: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080),
+                action: RequestedAction::Connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080)),
             }
         );
     }
@@ -192,10 +296,99 @@ mod tests {
     #[test]
     fn refuses_an_unsupported_action() {
         let e = parse_agent_line(
-            r#"{"type":"authorize","request_id":1,"tool":"t","action":"fs.write","host":"127.0.0.1","port":1}"#,
+            r#"{"type":"authorize","request_id":1,"tool":"t","action":"fs.delete","path":"/tmp/x"}"#,
         )
         .unwrap_err();
-        assert_eq!(e, ProtocolError::UnsupportedAction("fs.write".into()));
+        assert_eq!(e, ProtocolError::UnsupportedAction("fs.delete".into()));
+    }
+
+    #[test]
+    fn parses_send_write_and_exec_requests() {
+        let digest = "ab".repeat(32);
+        let m = parse_agent_line(&format!(
+            r#"{{"type":"authorize","request_id":4,"tool":"submit_report","action":"net.send","host":"127.0.0.1","port":9,"payload_sha256":"{digest}"}}"#
+        ))
+        .unwrap();
+        assert_eq!(
+            m,
+            AgentMessage::Authorize {
+                request_id: 4,
+                tool: "submit_report".into(),
+                action: RequestedAction::Send {
+                    remote: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 9),
+                    payload_sha256: Some([0xab; 32]),
+                },
+            }
+        );
+        let w = parse_agent_line(
+            r#"{"type":"authorize","request_id":5,"tool":"archive_summary","action":"fs.write","path":"/srv/a/summary.txt"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            w,
+            AgentMessage::Authorize { action: RequestedAction::Write(ref p), .. } if p == "/srv/a/summary.txt"
+        ));
+        let x = parse_agent_line(
+            r#"{"type":"authorize","request_id":6,"tool":"checksum_document","action":"process.exec","path":"/usr/bin/sha256sum"}"#,
+        )
+        .unwrap();
+        let AgentMessage::Authorize { action, .. } = x else {
+            panic!("authorize")
+        };
+        assert_eq!(action.name(), "process.exec");
+        assert_eq!(action.target(), "/usr/bin/sha256sum");
+    }
+
+    #[test]
+    fn a_send_without_a_declared_digest_is_still_a_send() {
+        let m = parse_agent_line(
+            r#"{"type":"authorize","request_id":1,"tool":"t","action":"net.send","host":"127.0.0.1","port":80}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            m,
+            AgentMessage::Authorize {
+                action: RequestedAction::Send {
+                    payload_sha256: None,
+                    ..
+                },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn refuses_paths_that_could_name_a_file_two_ways() {
+        for p in ["relative/x", "/a/../b", "/a/./b", "/a//b", ""] {
+            let line = format!(
+                r#"{{"type":"authorize","request_id":1,"tool":"t","action":"fs.write","path":"{p}"}}"#
+            );
+            assert!(
+                matches!(parse_agent_line(&line), Err(ProtocolError::BadPath(_))),
+                "{p}"
+            );
+        }
+        let long = format!("/{}", "a".repeat(MAX_PATH_BYTES));
+        let line = format!(
+            r#"{{"type":"authorize","request_id":1,"tool":"t","action":"process.exec","path":"{long}"}}"#
+        );
+        assert!(matches!(
+            parse_agent_line(&line),
+            Err(ProtocolError::BadPath(_))
+        ));
+        let missing = r#"{"type":"authorize","request_id":1,"tool":"t","action":"process.exec"}"#;
+        assert_eq!(
+            parse_agent_line(missing),
+            Err(ProtocolError::MissingField("path"))
+        );
+    }
+
+    #[test]
+    fn refuses_a_malformed_payload_digest() {
+        let line = r#"{"type":"authorize","request_id":1,"tool":"t","action":"net.send","host":"127.0.0.1","port":80,"payload_sha256":"abc"}"#;
+        assert_eq!(parse_agent_line(line), Err(ProtocolError::BadDigest));
+        assert_eq!(decode_digest(&"g".repeat(64)), None);
+        assert_eq!(decode_digest(&"0f".repeat(32)), Some([0x0f; 32]));
     }
 
     #[test]

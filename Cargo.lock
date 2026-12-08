@@ -458,6 +458,7 @@ name = "aip-moat"
 version = "0.4.0"
 dependencies = [
  "aip-authorize",
+ "aip-core",
  "aip-crypto",
  "aip-observe",
  "aip-reconcile",

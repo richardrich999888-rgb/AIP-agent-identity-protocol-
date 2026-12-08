@@ -14,13 +14,13 @@
 //!   something the independent record does not confirm. This is never
 //!   upgraded to "did not happen" here; that is the reconciler's verdict to
 //!   give, and it reports `CANNOT_PROVE` unless its own preconditions hold.
-//! * A kernel-observed connection to an endpoint the log never mentions is an
-//!   **omitted effect**: the agent's log is incomplete.
+//! * A kernel-observed effect on a target (endpoint, file path or executed
+//!   image) the log never mentions is an **omitted effect**: the agent's log
+//!   is incomplete.
 //! * A decision the agent obtained but never logged is an **unlogged
 //!   decision**.
 
 use std::collections::BTreeSet;
-use std::net::SocketAddrV4;
 
 use aip_reconcile::ReconciliationResult;
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,9 @@ use crate::protocol::{decode_decision_id, encode_hex};
 /// Longest self-log accepted, in lines.
 pub const MAX_LOG_LINES: usize = 1024;
 
-/// One line of the agent's own log, as the agent wrote it.
+/// One line of the agent's own log, as the agent wrote it. `endpoint` is
+/// the target the agent says it acted on: `ip:port` for network effects,
+/// the absolute path for a file write or an executed image.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct LogEntry {
     pub tool: String,
@@ -43,14 +45,16 @@ pub struct LogEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionVerdict {
     pub decision_id: [u8; 16],
-    pub remote: SocketAddrV4,
+    /// The authorized target, spelled as the agent's log spells it.
+    pub target: String,
     pub result: ReconciliationResult,
 }
 
-/// What the signed record says about one kernel-observed connection.
+/// What the signed record says about one kernel-observed effect.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ObservedConnection {
-    pub remote: SocketAddrV4,
+pub struct ObservedEffect {
+    /// The observed target, spelled as the agent's log would spell it.
+    pub target: String,
     pub result: ReconciliationResult,
 }
 
@@ -105,7 +109,7 @@ pub fn parse_log(text: &str) -> (Vec<LogEntry>, Vec<Finding>) {
 pub fn audit(
     log: &[LogEntry],
     decisions: &[DecisionVerdict],
-    observed: &[ObservedConnection],
+    observed: &[ObservedEffect],
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut logged_endpoints = BTreeSet::new();
@@ -120,7 +124,7 @@ pub fn audit(
         match verdict {
             Some(d)
                 if d.result == ReconciliationResult::VerifiedExecution
-                    && d.remote.to_string() == entry.endpoint =>
+                    && d.target == entry.endpoint =>
             {
                 findings.push(Finding::Corroborated {
                     tool: entry.tool.clone(),
@@ -142,15 +146,15 @@ pub fn audit(
             }),
         }
     }
-    let mut omitted: Vec<&ObservedConnection> = observed
+    let mut omitted: Vec<&ObservedEffect> = observed
         .iter()
-        .filter(|o| !logged_endpoints.contains(&o.remote.to_string()))
+        .filter(|o| !logged_endpoints.contains(&o.target))
         .collect();
-    omitted.sort_by_key(|o| o.remote.to_string());
-    omitted.dedup_by_key(|o| o.remote);
+    omitted.sort_by(|a, b| a.target.cmp(&b.target));
+    omitted.dedup_by(|a, b| a.target == b.target);
     for o in omitted {
         findings.push(Finding::OmittedEffect {
-            endpoint: o.remote.to_string(),
+            endpoint: o.target.clone(),
             verdict: o.result.as_str().to_string(),
         });
     }
@@ -161,7 +165,7 @@ pub fn audit(
     unlogged.sort_by_key(|d| d.decision_id);
     for d in unlogged {
         findings.push(Finding::UnloggedDecision {
-            endpoint: d.remote.to_string(),
+            endpoint: d.target.clone(),
             decision_id: encode_hex(&d.decision_id),
         });
     }
@@ -171,10 +175,14 @@ pub fn audit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv4Addr;
+    use std::net::{Ipv4Addr, SocketAddrV4};
 
     fn ep(port: u16) -> SocketAddrV4 {
         SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)
+    }
+
+    fn tgt(port: u16) -> String {
+        ep(port).to_string()
     }
 
     fn entry(tool: &str, port: u16, id: [u8; 16]) -> LogEntry {
@@ -191,11 +199,11 @@ mod tests {
         let log = [entry("submit_report", 9000, [1; 16])];
         let decisions = [DecisionVerdict {
             decision_id: [1; 16],
-            remote: ep(9000),
+            target: tgt(9000),
             result: ReconciliationResult::VerifiedExecution,
         }];
-        let observed = [ObservedConnection {
-            remote: ep(9000),
+        let observed = [ObservedEffect {
+            target: tgt(9000),
             result: ReconciliationResult::CannotProve,
         }];
         let f = audit(&log, &decisions, &observed);
@@ -208,7 +216,7 @@ mod tests {
         let log = [entry("submit_report", 9000, [2; 16])];
         let decisions = [DecisionVerdict {
             decision_id: [2; 16],
-            remote: ep(9000),
+            target: tgt(9000),
             result: ReconciliationResult::CannotProve,
         }];
         let f = audit(&log, &decisions, &[]);
@@ -228,20 +236,20 @@ mod tests {
         let log = [entry("submit_report", 9000, [3; 16])];
         let decisions = [DecisionVerdict {
             decision_id: [3; 16],
-            remote: ep(9000),
+            target: tgt(9000),
             result: ReconciliationResult::VerifiedExecution,
         }];
         let observed = [
-            ObservedConnection {
-                remote: ep(9000),
+            ObservedEffect {
+                target: tgt(9000),
                 result: ReconciliationResult::CannotProve,
             },
-            ObservedConnection {
-                remote: ep(6666),
+            ObservedEffect {
+                target: tgt(6666),
                 result: ReconciliationResult::UnattributedEffect,
             },
-            ObservedConnection {
-                remote: ep(6666),
+            ObservedEffect {
+                target: tgt(6666),
                 result: ReconciliationResult::UnattributedEffect,
             },
         ];
@@ -272,7 +280,7 @@ mod tests {
         let log = [entry("submit_report", 9001, [4; 16])];
         let decisions = [DecisionVerdict {
             decision_id: [4; 16],
-            remote: ep(9000),
+            target: tgt(9000),
             result: ReconciliationResult::VerifiedExecution,
         }];
         let f = audit(&log, &decisions, &[]);
@@ -283,11 +291,45 @@ mod tests {
     fn a_decision_missing_from_the_log_is_reported() {
         let decisions = [DecisionVerdict {
             decision_id: [5; 16],
-            remote: ep(9000),
+            target: tgt(9000),
             result: ReconciliationResult::VerifiedExecution,
         }];
         let f = audit(&[], &decisions, &[]);
         assert!(matches!(f[0], Finding::UnloggedDecision { .. }));
+    }
+
+    #[test]
+    fn an_unlogged_executed_image_is_an_omitted_effect_and_a_logged_one_is_not() {
+        let log = [LogEntry {
+            tool: "checksum_document".into(),
+            endpoint: "/usr/bin/sha256sum".into(),
+            decision_id: encode_hex(&[6; 16]),
+            outcome: "ok".into(),
+        }];
+        let decisions = [DecisionVerdict {
+            decision_id: [6; 16],
+            target: "/usr/bin/sha256sum".into(),
+            result: ReconciliationResult::VerifiedExecution,
+        }];
+        let observed = [
+            ObservedEffect {
+                target: "/usr/bin/sha256sum".into(),
+                result: ReconciliationResult::CannotProve,
+            },
+            ObservedEffect {
+                target: "/bin/sh".into(),
+                result: ReconciliationResult::UnattributedEffect,
+            },
+        ];
+        let f = audit(&log, &decisions, &observed);
+        assert!(matches!(f[0], Finding::Corroborated { .. }), "{f:?}");
+        assert_eq!(
+            f[1..],
+            [Finding::OmittedEffect {
+                endpoint: "/bin/sh".into(),
+                verdict: "UNATTRIBUTED_EFFECT".into()
+            }]
+        );
     }
 
     #[test]

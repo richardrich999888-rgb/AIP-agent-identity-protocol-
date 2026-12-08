@@ -12,6 +12,7 @@ path = "src/bin/aip-moat.rs"
 [dependencies]
 aip-types = { path = "../aip-types" }
 aip-crypto = { path = "../aip-crypto" }
+aip-core = { path = "../aip-core" }
 aip-authorize = { path = "../aip-authorize" }
 aip-observe = { path = "../aip-observe" }
 aip-reconcile = { path = "../aip-reconcile" }

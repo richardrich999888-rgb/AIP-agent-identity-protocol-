@@ -8,7 +8,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -22,6 +22,8 @@ const IO_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Endpoint {
     pub addr: SocketAddrV4,
     received: Arc<AtomicUsize>,
+    /// SHA-256 of each complete request body, in arrival order.
+    digests: Arc<Mutex<Vec<[u8; 32]>>>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -37,15 +39,19 @@ impl Endpoint {
             }
         };
         let received = Arc::new(AtomicUsize::new(0));
+        let digests = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
-        let (r, s) = (received.clone(), stop.clone());
+        let (r, d, s) = (received.clone(), digests.clone(), stop.clone());
         let handle = std::thread::spawn(move || {
             for conn in listener.incoming() {
                 if s.load(Ordering::SeqCst) {
                     break;
                 }
                 if let Ok(stream) = conn {
-                    if serve_one(stream, body).is_ok() {
+                    if let Ok(digest) = serve_one(stream, body) {
+                        if let Ok(mut v) = d.lock() {
+                            v.push(digest);
+                        }
                         r.fetch_add(1, Ordering::SeqCst);
                     }
                 }
@@ -54,6 +60,7 @@ impl Endpoint {
         Ok(Self {
             addr,
             received,
+            digests,
             stop,
             handle: Some(handle),
         })
@@ -62,6 +69,12 @@ impl Endpoint {
     /// How many complete requests this endpoint has answered.
     pub fn received(&self) -> usize {
         self.received.load(Ordering::SeqCst)
+    }
+
+    /// SHA-256 of every request body answered so far, in arrival order.
+    /// Ground truth about the bytes that arrived; never evidence.
+    pub fn received_digests(&self) -> Vec<[u8; 32]> {
+        self.digests.lock().map(|v| v.clone()).unwrap_or_default()
     }
 }
 
@@ -76,7 +89,8 @@ impl Drop for Endpoint {
     }
 }
 
-fn serve_one(stream: TcpStream, body: &str) -> std::io::Result<()> {
+/// Answer one request and return the SHA-256 of its body.
+fn serve_one(stream: TcpStream, body: &str) -> std::io::Result<[u8; 32]> {
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
@@ -98,6 +112,7 @@ fn serve_one(stream: TcpStream, body: &str) -> std::io::Result<()> {
     }
     let mut sink = vec![0u8; content_length];
     reader.read_exact(&mut sink)?;
+    let digest = aip_crypto::sha256(&sink);
     let mut out = stream;
     write!(
         out,
@@ -105,7 +120,8 @@ fn serve_one(stream: TcpStream, body: &str) -> std::io::Result<()> {
         body.len(),
         body
     )?;
-    out.flush()
+    out.flush()?;
+    Ok(digest)
 }
 
 #[cfg(test)]
@@ -129,6 +145,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(ep.received(), 1);
+        assert_eq!(ep.received_digests(), vec![aip_crypto::sha256(b"abc")]);
     }
 
     #[test]
@@ -137,5 +154,22 @@ mod tests {
         drop(TcpStream::connect(ep.addr).unwrap());
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(ep.received(), 0);
+        assert!(ep.received_digests().is_empty());
+    }
+
+    #[test]
+    fn an_empty_body_is_recorded_as_the_digest_of_nothing() {
+        let ep = Endpoint::start("x").unwrap();
+        let mut s = TcpStream::connect(ep.addr).unwrap();
+        s.write_all(b"GET /d HTTP/1.0\r\n\r\n").unwrap();
+        let mut reply = String::new();
+        s.read_to_string(&mut reply).unwrap();
+        for _ in 0..50 {
+            if ep.received() == 1 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(ep.received_digests(), vec![aip_crypto::sha256(b"")]);
     }
 }

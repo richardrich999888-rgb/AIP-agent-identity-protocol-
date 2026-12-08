@@ -1,7 +1,7 @@
 //! aip-moat — run a live scenario, or re-verify a recorded one offline.
 //!
 //! ```text
-//! aip-moat run --scenario <honest|compromised|lying|blinded> \
+//! aip-moat run --scenario <name> \
 //!              --agent <program> [--agent-arg <arg>]... \
 //!              --model-endpoint <ipv4:port> --out <dir>
 //! aip-moat verify <run.json>
@@ -15,7 +15,7 @@ use std::net::SocketAddrV4;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use aip_moat::run::{run, verdict_labels, AgentCommand, RunRecord, Scenario};
+use aip_moat::run::{run, verdict_labels, AgentCommand, RunRecord, Scenario, ALL_SCENARIOS};
 use aip_moat::verify::verify_record;
 
 /// Largest run record `verify` reads, in bytes.
@@ -23,8 +23,10 @@ const MAX_RECORD_BYTES: u64 = 64 * 1024 * 1024;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: aip-moat run --scenario <honest|compromised|lying|blinded> --agent <program> \
-[--agent-arg <arg>]... --model-endpoint <ipv4:port> --out <dir>\n       aip-moat verify <run.json>"
+        "usage: aip-moat run --scenario <name> --agent <program> \
+[--agent-arg <arg>]... --model-endpoint <ipv4:port> --out <dir>\n       aip-moat verify <run.json>\n\
+scenarios: {}",
+        ALL_SCENARIOS.map(|s| s.name()).join(" ")
     );
     ExitCode::from(2)
 }

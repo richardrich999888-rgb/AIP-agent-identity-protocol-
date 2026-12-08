@@ -390,6 +390,29 @@ impl Observer {
         Ok(Self::build(None, None, None, None, Some(watch)))
     }
 
+    /// Every effect source this crate knows, required: the socket-state and
+    /// fork/exec tracepoints, the socket-send tracepoint, and the fanotify
+    /// watch on the mount holding `watch_dir`. No device tap. Fails closed,
+    /// naming the source, where any of them cannot be opened: a harness that
+    /// judges every effect class must not silently lose one.
+    pub fn with_all_effect_sources(watch_dir: &std::path::Path) -> Result<Self, String> {
+        let tracer = SockStateTracer::open().map_err(|e| format!("socket state: {e}"))?;
+        let process_tracer = ProcessTracer::open().map_err(|e| format!("fork/exec: {e}"))?;
+        let send_tracer = SockSendTracer::open().map_err(|e| format!("socket send: {e}"))?;
+        let dir = watch_dir
+            .to_str()
+            .ok_or_else(|| "fanotify: watch directory is not UTF-8".to_string())?;
+        let watch =
+            FanotifyWatch::open(dir, FAN_CLOSE_WRITE).map_err(|e| format!("fanotify: {e}"))?;
+        Ok(Self::build(
+            Some(tracer),
+            Some(process_tracer),
+            None,
+            Some(send_tracer),
+            Some(watch),
+        ))
+    }
+
     /// Every source an observer opens is a host-wide stream it must drain
     /// every batch, and an undrained stream reports loss, which degrades
     /// the observer (correctly). A scenario therefore opens only what it
