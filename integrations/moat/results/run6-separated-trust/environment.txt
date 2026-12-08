@@ -1,0 +1,12 @@
+date_utc=2026-12-08T08:29:36Z
+git_head=cda784c03487ba0605ad238a8dada3608a0f30c5
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=c59c756cf104e2a0941b9d00da314a1f0953f8ea6b916a28d21959cf1a05bd58
+agent_sha256=3510a609197b04cafe85cc84812145722d45d6c24efa03a889bedd8e404c4ebf
+model_version={"version":"0.40.11"}
+model_tags=[('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5
+scenarios=honest compromised lying blinded exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted
+trust=separated
+check_run_sha256=fa63ba323e730f61c2538c7ed1f1c54f51f64adbbc8ac1057b7a9e8dbdc2dad9
+cpu_load_workers=none (0 = one per online CPU; nproc=4)

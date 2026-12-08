@@ -3,7 +3,9 @@
 //! Not live: pure recomputation from the records' signed bytes and public
 //! keys, so it runs everywhere. Two properties:
 //!
-//! 1. Every record sealed after the D3 fix (run4, run5) reproduces exactly.
+//! 1. Every record sealed after the D3 fix (run4, run5, run6) reproduces
+//!    exactly; run6 (trust separated) reproduces from the public files its
+//!    services wrote, not from the record's own copy of the keys.
 //! 2. Records sealed before it (run1–run3) do NOT all reproduce: their
 //!    batches claimed the drain instant while carrying events the kernel
 //!    stamped earlier, and the current reconciler refuses to judge such an
@@ -16,8 +18,10 @@
 
 use std::path::{Path, PathBuf};
 
-use aip_moat::run::RunRecord;
-use aip_moat::verify::{verify_record, Mismatch};
+use aip_moat::ports::{CollectorPublic, DecisionPointPublic};
+use aip_moat::run::{PublicAnchors, RunRecord, TrustMode};
+use aip_moat::separated::{COLLECTOR_PUBLIC_FILE, DP_PUBLIC_FILE};
+use aip_moat::verify::{verify_record, verify_record_under, Mismatch};
 
 fn results_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../integrations/moat/results")
@@ -74,6 +78,58 @@ fn every_exec_write_payload_record_reproduces_exactly() {
         let m = verify_record(r);
         assert!(m.is_empty(), "{}: {m:?}", name(p));
     }
+}
+
+/// The anchors the services of the run in `run_dir` published, read from
+/// their own files.
+fn published_anchors(run_dir: &Path) -> PublicAnchors {
+    let read = |f: &str| std::fs::read(run_dir.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    let dp: DecisionPointPublic = serde_json::from_slice(&read(DP_PUBLIC_FILE)).unwrap();
+    let c: CollectorPublic = serde_json::from_slice(&read(COLLECTOR_PUBLIC_FILE)).unwrap();
+    PublicAnchors {
+        decision_points: dp.decision_points,
+        observers: c.observers,
+        agent_public_key: dp.agent_public_key,
+    }
+}
+
+#[test]
+fn every_separated_trust_record_reproduces_from_its_services_public_files() {
+    // run6: decision point, collector and harness as three processes.
+    let all = records("run6-separated-trust");
+    assert_eq!(all.len(), 50, "run6 holds 10 scenarios x 5 runs");
+    for (p, r) in &all {
+        let t = &r.trust;
+        assert_eq!(t.mode, TrustMode::Separated, "{}", name(p));
+        let (dp, c) = (t.decision_point_pid.unwrap(), t.collector_pid.unwrap());
+        assert!(
+            dp != c && dp != t.harness_pid && c != t.harness_pid,
+            "{}: three processes",
+            name(p)
+        );
+        let published = published_anchors(p.parent().unwrap());
+        assert_eq!(published, r.anchors, "{}", name(p));
+        let m = verify_record_under(r, &published);
+        assert!(m.is_empty(), "{}: {m:?}", name(p));
+    }
+}
+
+#[test]
+fn a_separated_record_does_not_verify_under_another_runs_keys() {
+    // Failure mode: anchors from a different run's services.
+    let all = records("run6-separated-trust");
+    let (p0, r0) = &all[0];
+    let other = all
+        .iter()
+        .map(|(p, _)| published_anchors(p.parent().unwrap()))
+        .find(|a| a.decision_points != r0.anchors.decision_points)
+        .expect("another run, another key");
+    let m = verify_record_under(r0, &other);
+    assert!(
+        m.iter().any(|x| matches!(x, Mismatch::AnchorsDiffer)),
+        "{}: {m:?}",
+        name(p0)
+    );
 }
 
 #[test]

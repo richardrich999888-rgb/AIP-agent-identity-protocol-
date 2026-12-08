@@ -8,7 +8,7 @@ IN_PROGRESS first. Statuses: TODO, IN_PROGRESS, DONE, BLOCKED.
 | T1 Claim attribution by kernel time (D2) | DONE | fix 7c3ab0f; D3 found by run3 (de83491), fixed 9e6b95c; sealed run4 at 9e6b95c under stress-ng --cpu 0: `CPU_LOAD=0 integrations/moat/run.sh integrations/moat/results/run4-after-d3-under-load 5` -> runs=20 failures=0. Gate: 290 test binaries, 2590 passed, 0 failed, 6 ignored |
 | T2 Move callers to reconcile_observation_against | DONE | see T2 notes; `cargo test -p aip-conformance` all green incl. tests/under_cover.rs 3/3 and matrix 8/8; gate 291 binaries, 2595 passed, 0 failed, 6 ignored |
 | T3 Moat proof beyond TCP connect (exec, file write, payload send) | DONE | code b04b922, tool rename 6fa9006, sealed run5 at 6fa9006: `SCENARIOS="exec-honest exec-rogue write-honest write-rogue payload-honest payload-substituted" integrations/moat/run.sh integrations/moat/results/run5-exec-write-payload 5` -> runs=30 failures=0 (payload-substituted = pinned LIMIT, undetected). Live: 11/11; sealed_records 4/4; check_run 8/8 |
-| T4 Separate trust (decision point, collector, verifier processes) | IN_PROGRESS | see T4 notes |
+| T4 Separate trust (decision point, collector, verifier processes) | DONE | code cda784c; sealed run6 at cda784c, TRUST=separated (run.sh default): `integrations/moat/run.sh integrations/moat/results/run6-separated-trust 5` -> runs=50 failures=0, all 50 `*.verify.txt` "reproduce from the services' public files". Live 14/14 (m12-m14); separated_dp 4/4; sealed_records 6/6; unit 34/34; check_run 9/9. Gate: 294 binaries, 2630 passed, 0 failed, 6 ignored |
 | T5 Phantom claim, or documented unreachability | TODO | |
 | T6 Larger model and framework agent | TODO | |
 | T7 Evidence visible to reviewers (README, PR description) | TODO | |
@@ -20,11 +20,16 @@ each is worked.
 
 ## Notes
 
-### T4 (IN_PROGRESS)
-- Code committed: dp-service / collector-service processes, keyless relay,
-  verify --anchors-from; run.sh defaults to TRUST=separated.
-- Still open: a sealed separated-mode set (all ten scenarios, 5 each), each
-  verified from the services' own public files; then the docs.
+### T4 (DONE)
+- Decision point (`aip-moat dp-service`) and collector (`collector-service`)
+  are child processes that generate their own keys and publish only public
+  files; the harness relays signed objects and holds no private key; the
+  verifier (`aip-moat verify --anchors-from DIR`) uses only those files.
+- Done-when met: run.sh defaults to TRUST=separated; offline verify
+  reproduced every verdict of all 50 run6 records from the published files;
+  sealed_records.rs repeats it and checks a foreign run's keys are refused.
+- Separation is process and key custody on one host as one user (root);
+  MOAT_EVIDENCE.md states this as a limit. TRUST=shared kept (m14).
 
 ### T3 (DONE)
 - Honest and adversarial scenario per class in live_scenarios.rs (m6-m11,

@@ -20,6 +20,9 @@ env -i PATH=/usr/bin:/bin HOME=$R/bootstrap-home OLLAMA_MODELS=$R/models \
 cargo build -p aip-moat
 integrations/moat/run.sh integrations/moat/results/<name> 5
 # optional: CPU_LOAD=0 saturates every CPU with stress-ng for the whole run
+# TRUST=separated (default): decision point and collector run as their own
+# processes, each holding its own key; each run is verified from the public
+# files they wrote. TRUST=shared keeps them inside the harness process.
 ```
 
 `--planner scripted` replaces the model with a fixed tool order. It is used
@@ -27,6 +30,9 @@ only by the CI tests (`aip-moat/tests/live_scenarios.rs`) and labelled as such.
 
 ## Results
 
+- `results/run6-separated-trust/`: 50 real-LLM runs, all ten scenarios (5
+  each), with the decision point and collector as separate processes. All as
+  expected; every run verified from the services' own public files.
 - `results/run5-exec-write-payload/`: 30 real-LLM runs of the exec, file-write
   and payload scenarios (5 each), every effect class judged, all as expected.
   This includes `payload-substituted`, whose expected pattern is the documented
