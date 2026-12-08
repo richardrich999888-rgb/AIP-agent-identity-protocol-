@@ -1,0 +1,33 @@
+# integrations/moat — real LLM agent for the moat proof
+
+`agent.py` is a tool-using agent (standard library only). Its planner is a
+local LLM. Its tools make real TCP connections after asking the decision
+point for authorization. It keeps its own action log, which the harness
+audits against the signed kernel record. See `docs/moat/MOAT_EVIDENCE.md`
+for results and limits.
+
+## Run
+
+```bash
+# 1. pinned model (hash-checked download, loopback only)
+python3 validation/enterprise/prepare_local_model.py --root /opt/llm/ollama
+R=/opt/llm/ollama
+env -i PATH=/usr/bin:/bin HOME=$R/bootstrap-home OLLAMA_MODELS=$R/models \
+  LD_LIBRARY_PATH=$R/lib/ollama OLLAMA_HOST=127.0.0.1:11435 OLLAMA_NO_CLOUD=1 \
+  $R/bin/ollama serve &
+
+# 2. scenarios × repetitions, each verified offline (root required)
+cargo build -p aip-moat
+integrations/moat/run.sh integrations/moat/results/<name> 5
+```
+
+`--planner scripted` replaces the model with a fixed tool order. It is used
+only by the CI tests (`aip-moat/tests/live_scenarios.rs`) and labelled as such.
+
+## Results
+
+- `results/run2-after-drain-fix/` — 20 real-LLM runs, all as expected.
+- `results/run1-before-drain-fix/` — the first 20 runs, kept unedited. They
+  include the one run (`compromised-4`) that exposed defect D2.
+- Each directory has `environment.txt` (git head, kernel, binary and agent
+  hashes, model digest) and `SHA256SUMS`.

@@ -112,6 +112,7 @@ members = [
     "aip-standalone/aip-approval",
     # ── tooling, demos and test harnesses ──────────────────────────────
     "aip-standalone/ghost-demo",
+    "aip-standalone/aip-moat",
     "aip-standalone/aip-test",
     "aip-standalone/aip-cli",
     "aip-standalone/aip-verify",

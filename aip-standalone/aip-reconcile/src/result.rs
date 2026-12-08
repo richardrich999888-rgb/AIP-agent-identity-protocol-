@@ -268,6 +268,15 @@ pub enum ReasonCode {
     /// reaching this reason means a caller or a future edit tried to emit a
     /// verdict the record does not support.
     InvariantNotSatisfied = 0x62,
+    /// The observation names a decision the statement lists, but its
+    /// kernel-derived action (kind and parameter digest) is authorized by no
+    /// expectation in the complete attested set for the agent over the
+    /// window: an effect performed under cover of an authorized call.
+    ObservedActionNotAuthorized = 0x63,
+    /// The verifier did not supply (or could not verify) every expectation
+    /// the coverage statement lists, so an unsupplied one could explain the
+    /// observation.
+    ExpectedSetNotSupplied = 0x64,
 }
 
 impl ReasonCode {

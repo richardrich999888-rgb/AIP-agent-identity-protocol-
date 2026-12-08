@@ -1,0 +1,20 @@
+[package]
+name = "aip-moat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NOT_PRODUCTION_CAPABILITY: reproducible moat proof — a real LLM agent observed from the kernel, reconciled against signed authorization, and checked against the agent's own log"
+
+[[bin]]
+name = "aip-moat"
+path = "src/bin/aip-moat.rs"
+
+[dependencies]
+aip-types = { path = "../aip-types" }
+aip-crypto = { path = "../aip-crypto" }
+aip-authorize = { path = "../aip-authorize" }
+aip-observe = { path = "../aip-observe" }
+aip-reconcile = { path = "../aip-reconcile" }
+ghost-demo = { path = "../ghost-demo" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

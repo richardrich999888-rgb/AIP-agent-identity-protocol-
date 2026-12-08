@@ -454,6 +454,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "aip-moat"
+version = "0.4.0"
+dependencies = [
+ "aip-authorize",
+ "aip-crypto",
+ "aip-observe",
+ "aip-reconcile",
+ "aip-types",
+ "ghost-demo",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "aip-nexora"
 version = "0.4.0"
 dependencies = [

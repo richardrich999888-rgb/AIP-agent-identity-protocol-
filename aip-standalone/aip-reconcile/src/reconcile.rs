@@ -1504,6 +1504,54 @@ pub fn reconcile_observation(
     target: ObservationTarget,
     ctx: &ReconciliationContext,
 ) -> Reconciliation {
+    reconcile_observation_inner(observer, target, None, ctx)
+}
+
+/// As [`reconcile_observation`], but the verifier also supplies the signed
+/// expectations behind the decision point's coverage statement. With them
+/// the reconciler can answer the question the claim alone cannot: does the
+/// kernel-derived action of this observation actually match the decision it
+/// claims?
+///
+/// Why this exists: the probe attaches the agent's *current* claim to every
+/// kernel event it ingests for that process. A tool that opens an extra,
+/// unmediated connection while an authorized call is in flight therefore
+/// produces an event that names the authorized decision. Without the
+/// expectation's contents, [`reconcile_observation`] can only defer to that
+/// decision (`ExpectationExistsForObservation`), and the unauthorized effect
+/// is never reported. Found by `aip-moat`'s compromised-tool scenario on a
+/// real agent (the postmark-mcp / Nx pattern).
+///
+/// Rule, applied only where the claimed decision is listed in the verified
+/// statement:
+///
+/// * every decision the statement lists must be supplied and verify under
+///   the anchors, for this agent — otherwise `CANNOT_PROVE`
+///   (`ExpectedSetNotSupplied`): an unsupplied expectation could explain it;
+/// * the observation's action kind and parameter digest are derived from
+///   the signed kernel events (never from the claim); unknown parameters
+///   stay `CANNOT_PROVE` (`ExpectationExistsForObservation`);
+/// * if any listed expectation authorizes that exact (kind, digest), the
+///   observation is attributable — `CANNOT_PROVE` /
+///   `ExpectationExistsForObservation`, to be reconciled from the expected
+///   side as before;
+/// * otherwise no attested expectation for the agent over the window covers
+///   it: `UNATTRIBUTED_EFFECT` / `ObservedActionNotAuthorized`.
+pub fn reconcile_observation_against(
+    observer: &ObserverEvidence,
+    target: ObservationTarget,
+    expectations: &[ExpectedExecution],
+    ctx: &ReconciliationContext,
+) -> Reconciliation {
+    reconcile_observation_inner(observer, target, Some(expectations), ctx)
+}
+
+fn reconcile_observation_inner(
+    observer: &ObserverEvidence,
+    target: ObservationTarget,
+    expectations: Option<&[ExpectedExecution]>,
+    ctx: &ReconciliationContext,
+) -> Reconciliation {
     let mut draft = Draft::new(ctx);
     let obs = match verify_observer(observer, ctx, &mut draft) {
         ObserverCheck::Ok(o) => o,
@@ -1628,15 +1676,101 @@ pub fn reconcile_observation(
     }
     match claimed_decision {
         Some(d) if stmt.decision_ids.contains(&d) => {
-            // An expectation exists for this claim; reconcile it from the
-            // expected side instead of declaring anything here.
-            draft.cannot_prove(ReasonCode::ExpectationExistsForObservation)
+            // An expectation exists for this claim. Without its contents,
+            // reconcile it from the expected side instead of declaring
+            // anything here.
+            let Some(expected) = expectations else {
+                return draft.cannot_prove(ReasonCode::ExpectationExistsForObservation);
+            };
+            match action_outside_attested_set(&obs.batches, target, expected, stmt, &agent, ctx) {
+                AttestedSetCheck::Attributable => {
+                    draft.cannot_prove(ReasonCode::ExpectationExistsForObservation)
+                }
+                AttestedSetCheck::Undetermined(reason) => draft.cannot_prove(reason),
+                AttestedSetCheck::Outside => {
+                    draft.evidence.push(EvidenceRef::Expected {
+                        decision_point_id: DecisionPointId(stmt.decision_point_id.clone()),
+                        decision_id: DecisionId::from_bytes(d),
+                    });
+                    draft.finish(
+                        ReconciliationResult::UnattributedEffect,
+                        EvidenceStrength::Attested,
+                        ReasonCode::ObservedActionNotAuthorized,
+                    )
+                }
+            }
         }
         _ => draft.finish(
             ReconciliationResult::UnattributedEffect,
             EvidenceStrength::Attested,
             ReasonCode::NoExpectationAttested,
         ),
+    }
+}
+
+/// Outcome of comparing one observation's kernel-derived action with the
+/// complete attested expectation set.
+enum AttestedSetCheck {
+    /// Some attested expectation authorizes exactly this action.
+    Attributable,
+    /// No attested expectation authorizes it, and the set is complete.
+    Outside,
+    /// The comparison cannot be made; the reason says why.
+    Undetermined(ReasonCode),
+}
+
+/// Compare the target's kernel-derived (kind, parameter digest) with every
+/// expectation the verified statement lists. Pure.
+fn action_outside_attested_set(
+    batches: &[&AttestedBatch],
+    target: ObservationTarget,
+    expected: &[ExpectedExecution],
+    stmt: &aip_authorize::DecisionPointCoverageStatement,
+    agent: &str,
+    ctx: &ReconciliationContext,
+) -> AttestedSetCheck {
+    // 1. The expected set must be complete and genuine: every listed id
+    //    supplied, each verifying under the verifier's anchors, for this agent.
+    let mut listed: Vec<&ExpectedExecution> = Vec::with_capacity(stmt.decision_ids.len());
+    for id in &stmt.decision_ids {
+        let Some(ee) = expected.iter().find(|e| &e.decision_id == id) else {
+            return AttestedSetCheck::Undetermined(ReasonCode::ExpectedSetNotSupplied);
+        };
+        if verify_expected_execution(ee, &ctx.decision_point_anchors).is_err()
+            || ee.agent_id != agent
+            || ee.decision_point_id != stmt.decision_point_id
+        {
+            return AttestedSetCheck::Undetermined(ReasonCode::ExpectedSetNotSupplied);
+        }
+        listed.push(ee);
+    }
+    // 2. The observation's action, from signed kernel events only. Only a
+    //    kernel event that initiates a derived transition has a known action.
+    let ObservationTarget::KernelEvent {
+        batch_sequence,
+        index,
+    } = target
+    else {
+        return AttestedSetCheck::Undetermined(ReasonCode::ExpectationExistsForObservation);
+    };
+    let derived = derive_transition_evidence(batches.iter().copied());
+    let Some(t) = derived.iter().find(|t| {
+        let at = t.initiation();
+        at.batch_sequence == batch_sequence.0 && at.index == index
+    }) else {
+        return AttestedSetCheck::Undetermined(ReasonCode::ExpectationExistsForObservation);
+    };
+    let Some(digest) = t.parameter_digest() else {
+        return AttestedSetCheck::Undetermined(ReasonCode::ExpectationExistsForObservation);
+    };
+    // 3. Any listed expectation authorizing exactly this action explains it.
+    if listed
+        .iter()
+        .any(|ee| &ee.action_kind == t.kind() && ee.parameter_digest == digest)
+    {
+        AttestedSetCheck::Attributable
+    } else {
+        AttestedSetCheck::Outside
     }
 }
 

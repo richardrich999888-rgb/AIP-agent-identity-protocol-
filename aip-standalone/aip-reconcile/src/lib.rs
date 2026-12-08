@@ -64,7 +64,9 @@ pub use lineage_report::{distinct_parents, render_edge, render_report, sort_edge
 pub use placement::{
     attribute_event, derive_placement, EventAttribution, Placement, PlacementGap, PlacementPolicy,
 };
-pub use reconcile::{reconcile_expectation, reconcile_lineage, reconcile_observation};
+pub use reconcile::{
+    reconcile_expectation, reconcile_lineage, reconcile_observation, reconcile_observation_against,
+};
 pub use result::{
     ActionComparison, ActionEvidenceKind, ActionEvidenceSeal, EvidenceRef, EvidenceStrength,
     IdentityComparison, LineageComparison, LineageLink, Provenance, ReasonCode, Reconciliation,
