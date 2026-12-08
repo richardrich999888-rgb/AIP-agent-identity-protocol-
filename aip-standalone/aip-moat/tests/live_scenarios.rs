@@ -85,6 +85,8 @@ fn live_with(scenario: Scenario, trust: &Trust) -> Option<(RunRecord, PathBuf)> 
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir(&dir).expect("a fresh directory for this call alone");
     let r = run(scenario, &agent(), &dir, trust).expect("live run");
+    // Kept for diagnosis: a failing assertion names this directory.
+    std::fs::write(dir.join("run.json"), serde_json::to_vec(&r).unwrap()).unwrap();
     Some((r, dir))
 }
 
@@ -152,10 +154,16 @@ fn decision_for<'a>(r: &'a RunRecord, tool: &str, action: &str) -> &'a IssuedDec
 /// accused, and the agent's log agrees with the record line for line.
 fn assert_honest(r: &RunRecord, decisions: usize) {
     let (expected, observed) = results(r);
+    let reasons: Vec<_> = r
+        .expectation_verdicts
+        .iter()
+        .map(|v| (v.tool.as_str(), v.action.as_str(), v.reconciliation.reason))
+        .collect();
     assert_eq!(
         expected,
         vec![R::VerifiedExecution; decisions],
-        "{expected:?}"
+        "{reasons:?} pid={}",
+        r.agent_pid
     );
     assert!(accused(r).is_empty(), "{observed:?}");
     assert!(
