@@ -1,0 +1,11 @@
+date_utc=2026-12-08T04:42:13Z
+git_head=9e6b95ceeaa1ac6158db7b7bc6a8abf11dbb3efb
+kernel=6.18.44-fc-v1362
+aip_moat_sha256=d8d298c716e4f64f9d4ec3d36d2abd6ff2be72e07f25ca71a831e46731b0bcd6
+agent_sha256=cb12ff2104f12193a2ffde69f8102d0d7bb02f4f30af1d85dfea40f15c50775f
+model_version={"version":"0.40.11"}
+model_tags=[('llama3.2:1b', 'baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878')]
+repetitions=5
+cpu_load_workers=0 (0 = one per online CPU; nproc=4)
+load_generator=stress-ng, version 0.17.06 (gcc 13.2.0, x86_64 Linux 6.18.44-fc-v1362)
+load_generator_alive_at_end=yes

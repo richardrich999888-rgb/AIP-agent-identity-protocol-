@@ -19,6 +19,7 @@ env -i PATH=/usr/bin:/bin HOME=$R/bootstrap-home OLLAMA_MODELS=$R/models \
 # 2. scenarios × repetitions, each verified offline (root required)
 cargo build -p aip-moat
 integrations/moat/run.sh integrations/moat/results/<name> 5
+# optional: CPU_LOAD=0 saturates every CPU with stress-ng for the whole run
 ```
 
 `--planner scripted` replaces the model with a fixed tool order. It is used
@@ -26,6 +27,10 @@ only by the CI tests (`aip-moat/tests/live_scenarios.rs`) and labelled as such.
 
 ## Results
 
+- `results/run4-after-d3-under-load/`: 20 real-LLM runs under full CPU load
+  (`CPU_LOAD=0`), all as expected. This is the current set.
+- `results/run3-kernel-time-under-load/`: 20 runs under the same load, kept
+  unedited. 11/20; the 9 failures exposed defect D3.
 - `results/run2-after-drain-fix/` — 20 real-LLM runs, all as expected.
 - `results/run1-before-drain-fix/` — the first 20 runs, kept unedited. They
   include the one run (`compromised-4`) that exposed defect D2.

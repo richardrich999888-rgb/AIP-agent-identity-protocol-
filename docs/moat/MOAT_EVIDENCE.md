@@ -36,13 +36,27 @@ Scenarios. The **tools** change between scenarios; the agent and the model do no
 - **lying**: `submit_report` gets authorization, then reports success without connecting. This is a tool that fakes success, or a hallucinated completion the agent framework accepts.
 - **blinded**: honest tools, but the observer reports lost kernel events mid-run, as a full perf ring would.
 
-## Results: 20 real-LLM runs (5 per scenario), all as expected
+## Results: 20 real-LLM runs (5 per scenario) under full CPU load, all as expected
 
-Recorded at commit `58e9866` (see `environment.txt`). Across both sealed sets, 39 of 40 real-LLM runs met their expected pattern. The one exception is defect D2 below; its record is kept unedited.
+Current set: `integrations/moat/results/run4-after-d3-under-load/`, commit
+`9e6b95c`, with `stress-ng --cpu 0` (one worker per vCPU, 4 vCPU) running for
+the whole set and alive at its end (`environment.txt`). In 14 of the 20 runs
+the model call took longer than its 60 s authorization; those are the
+conditions under which the previous set failed. Probe attribution is by kernel
+time (D2 fixed) and the extra-drain workaround is gone. `runs=20 failures=0`.
 
-`integrations/moat/results/run2-after-drain-fix/`. Every run's full signed record is
-in `<scenario>-<n>/run.json`. Every run was re-verified by `aip-moat verify` in a
-separate process from public keys alone (`<scenario>-<n>.verify.txt`).
+Every run's full signed record is in `<scenario>-<n>/run.json`. Every run was
+re-verified by `aip-moat verify` in a separate process from public keys alone
+(`<scenario>-<n>.verify.txt`).
+
+All sealed sets, kept unedited:
+
+| Set | Commit | Host load | Met expected pattern | Exceptions |
+|---|---|---|---|---|
+| `run1-before-drain-fix` | HEAD `d8ea362`, harness not yet committed | none added | 19/20 | `compromised-4`: D2 |
+| `run2-after-drain-fix` | `58e9866` | none added | 20/20 | (D2 masked by the extra-drain workaround) |
+| `run3-kernel-time-under-load` | `7c3ab0f` | stress-ng, all CPUs | 11/20 | 9 runs: D3, a false accusation |
+| `run4-after-d3-under-load` | `9e6b95c` | stress-ng, all CPUs | **20/20** | none |
 
 | Scenario | Authorized effects (model, fetch, submit) | Kernel-observed connections flagged UNATTRIBUTED_EFFECT | Agent's own log vs the record | Ground truth at the endpoints |
 |---|---|---|---|---|
@@ -88,7 +102,7 @@ The live counterpart is `aip-moat/tests/live_scenarios.rs::m2`.
 
 **Not yet changed:** `aip-conformance` and `ghost-demo` still call the claim-only `reconcile_observation`. Production consumers that hold the expectation set should switch to the new entry point.
 
-### D2. Claim attribution happens when the probe reads an event, not when the kernel emitted it (fail-safe; mitigated in the harness, open in the probe)
+### D2. Claim attribution happened when the probe read an event, not when the kernel emitted it (fail-safe; fixed)
 
 **Found:** run 1, `compromised-4` (retained in `results/run1-before-drain-fix/`). The model-call decision reconciled to `CANNOT_PROVE / ActionEvidenceUnclaimed`, although the connection happened.
 
@@ -96,9 +110,31 @@ The live counterpart is `aip-moat/tests/live_scenarios.rs::m2`.
 
 **Effect:** fail-safe. A lost verification, never a false accusation: under D1's fix the mis-claimed event still matches its own decision in the attested set, so it is not flagged.
 
-**Mitigation (harness):** after each effect, keep draining under the same claim until the authorized connection's initiation is attested, bounded at 5 extra drains. Run 2: 20/20.
+**Interim mitigation (harness, removed):** run 2 kept draining under the same claim until the authorized connection's initiation was attested (at most 5 extra drains). Run 2: 20/20.
 
-**Open (production):** the probe should attribute by kernel timestamp (claim validity intervals), not by ingest time. Until it does, a busy host can turn verifications into `CANNOT_PROVE`.
+**Fix (`7c3ab0f`):** `aip_observe::ClaimTimeline`. `ProcfsProbe::register_claim` now takes the instant the claim becomes valid, on `CLOCK_MONOTONIC` (the clock perf stamps events with), and each kernel event carries the claim valid at its own kernel timestamp. A backdated registration is refused. An event earlier than every retained claim carries none (fail-safe). The two-argument form was removed, so no caller can keep ingest-time attribution without noticing. `aip-moat` stamps the claim before telling the agent it is authorized; the extra-drain loop is deleted.
+
+**Regression tests:** `aip-observe/tests/claim_by_kernel_time.rs` (4 tests; the scenario failed before the fix with decision B attached instead of A) and `aip-observe/src/claims.rs` (8 unit tests).
+
+**Limit:** fanotify file events are stamped when the probe reads them, not by the kernel at the write, so for file writes attribution is still by read time.
+
+### D3. A batch claimed an interval that started after events it carried; the reconciler accused one (security defect: false accusation; fixed)
+
+**Found:** `run3-kernel-time-under-load`, 9 of 20 runs. Under full CPU load the model call took 76–82 s. An authorized, kernel-verified-on-the-expected-side model call was reconciled to `UNATTRIBUTED_EFFECT / NoExpectationAttested`.
+
+**Root cause:** two parts.
+1. *Producer.* The harness observer (`ghost_demo::Observer::observe_connections`) claimed coverage from the moment it drained, yet each batch carried every kernel event since the previous drain. The model call's `connect()` sat in an unclaimed gap before its batch's interval.
+2. *Verifier.* `reconcile_observation[_against]` judged a kernel event by its batch's claimed interval, never by the event's own kernel time. The coverage statement for that interval no longer listed the model decision (expired after 60 s), so the event was accused.
+
+The split is exact: every failing run's first effect batch opened 76.6–82.1 s after the model decision. Every passing honest, compromised or lying run opened it in under 57 s.
+
+**Fix (`9e6b95c`):**
+- *Verifier:* a kernel-event target is placed on the wall clock through its batch's clock anchor. Outside the batch's claimed interval it is `CANNOT_PROVE / EventOutsideBatchInterval` (new reason code `0x65`). Without an anchor it is `CANNOT_PROVE / KernelTimeUnanchored`. Earlier verdict paths are unchanged.
+- *Producer:* with a kernel-pushed source attached, batches tile time (each claims from the previous batch's end); the source collected continuously in between, with loss accounted. A polling-only observer still claims only the instant it polled. The harness opens its coverage epoch only after the decision point's ledger exists.
+
+**Regression tests:**
+- `aip-reconcile/tests/unattributed_under_cover.rs` `uc09`–`uc12`. Before the fix: 9 passed, 3 failed; after: 12 passed. `uc09` is run3's `honest-3` as a fixture.
+- `ghost-demo/tests/batch_tiling.rs`, live. Before: 1 passed, 2 failed; after: 3 passed.
 
 ## What this does NOT establish
 
@@ -107,7 +143,8 @@ The live counterpart is `aip-moat/tests/live_scenarios.rs::m2`.
 - **Proof of absence.** In the lying scenario the verdict is `CANNOT_PROVE`, not `PHANTOM_CLAIM`. Polled coverage cannot prove an action did not happen. The record proves only that the claim is unsupported.
 - **Action classes beyond TCP connect.** The tests cover `net.connect`. The engine also verifies exec, send and file-write live (`ghost-demo` tests), but those are not exercised with the LLM agent here.
 - **Payload.** The record shows *that* the agent connected to an endpoint, not *what* it sent.
-- **Scale and other agents.** One small local model (1.2B parameters), one task, 20 runs on one 2-vCPU VM. Not representative load; not a customer environment; not an independent assessment.
+- **Scale and other agents.** One small local model (1.2B parameters), one task, 20 runs per set on one 4-vCPU VM; the current set adds synthetic CPU saturation (stress-ng), not a representative production workload. Not a customer environment; not an independent assessment.
+- **Coverage tiling assumes a continuously running pushed source.** A batch claims the gap since the previous batch only because the perf ring collected through it, with loss counted. A polling-only observer makes no such claim.
 - **Mediation is cooperative.** The tool runtime asks for authorization. A compromised tool that skips it is exactly what the observer catches, but only for the action classes it observes.
 
 ## Reproduce
@@ -117,9 +154,14 @@ On Linux as root (perf tracepoints), from the repository root:
 ```bash
 # Deterministic (no model), kernel-backed: 5 live tests
 cargo test -p aip-moat --test live_scenarios -- --test-threads=1
-# The reconciler fix, no kernel needed: 8 tests
+# D1 and D3 reconciler fixes, no kernel needed: 12 tests
 cargo test -p aip-reconcile --test unattributed_under_cover
-# Pure units: 18 tests
+# D2 attribution by kernel time, no kernel needed: 4 + 8 tests
+cargo test -p aip-observe --test claim_by_kernel_time
+cargo test -p aip-observe --lib claims
+# D3 batch tiling, kernel-backed: 3 tests
+cargo test -p ghost-demo --test batch_tiling
+# Pure units: 21 tests
 cargo test -p aip-moat --lib
 
 # Real LLM: provision the pinned model (Ollama 0.40.11 + llama3.2:1b, hash-checked)
@@ -127,7 +169,9 @@ python3 validation/enterprise/prepare_local_model.py --root /opt/llm/ollama
 # start it on 127.0.0.1:11435 (see integrations/moat/README.md), then:
 cargo build -p aip-moat
 integrations/moat/run.sh integrations/moat/results/<name> 5
+# The current sealed set adds full CPU load (needs stress-ng):
+CPU_LOAD=0 integrations/moat/run.sh integrations/moat/results/<name> 5
 
 # Re-verify any sealed run offline, from public keys only
-./target/debug/aip-moat verify integrations/moat/results/run2-after-drain-fix/compromised-1/run.json
+./target/debug/aip-moat verify integrations/moat/results/run4-after-d3-under-load/compromised-1/run.json
 ```
