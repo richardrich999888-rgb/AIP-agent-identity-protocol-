@@ -150,6 +150,24 @@ Numbering continues from the moat loop (D1-D4).
   timeout was not raised. Re-seal under a new run number: run10 (run8 and
   run9 are reserved by this plan for S2 and S4).
 
+- **D8 (evidence packaging, FIXED going forward; pre-existing): sealed
+  sets list files git does not hold.** Every moat SHA256SUMS (run1-run6)
+  lists `<run>/agent-self-log.jsonl`, but `.gitignore` `*.jsonl` kept those
+  files out of git, so `sha256sum -c SHA256SUMS` on a checkout fails
+  (run1-run4 20 each, run5 30, run6 50 missing; every other entry
+  verifies). The content is not lost: the harness stores the log verbatim
+  in the sibling `run.json` (`self_log`), and all 160 missing files
+  re-derive byte-exactly from it (hash equals the sealed entry). Sealed
+  directories were not edited. Fix: a `.gitignore` exception for
+  `integrations/moat/results/**/agent-self-log.jsonl` (seals from run7 on
+  include them), and `integrations/moat/verify_seal.py`, which checks every
+  entry, refuses unlisted files and escaping paths, and re-derives ONLY a
+  missing self-log from its `run.json`, reporting it as `rederived`, never
+  as present. Regression: `test_verify_seal.py` (7 tests). Result on this
+  checkout: run1 101/101 (81 present, 20 re-derived), run2 same, run3
+  same, run4 same, run5 166/166 (136, 30), run6 366/366 (316, 50), run7
+  10/10 present.
+
 ## Notes
 
 ### S1 (IN_PROGRESS)
