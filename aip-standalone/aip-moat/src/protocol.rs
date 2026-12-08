@@ -215,7 +215,8 @@ pub fn decode_digest(text: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut out = [0u8; 32];
-    for (i, chunk) in text.as_bytes().chunks_exact(32).enumerate() {
+    // Length checked above: exactly two 32-digit halves, no remainder.
+    for (i, chunk) in text.as_bytes().as_chunks::<32>().0.iter().enumerate() {
         let half = decode_decision_id(std::str::from_utf8(chunk).ok()?)?;
         out[i * 16..(i + 1) * 16].copy_from_slice(&half);
     }
@@ -268,7 +269,8 @@ pub fn decode_decision_id(text: &str) -> Option<[u8; 16]> {
         }
     };
     let mut out = [0u8; 16];
-    for (i, pair) in bytes.chunks_exact(2).enumerate() {
+    // Length checked above: exactly 16 digit pairs, no remainder.
+    for (i, pair) in bytes.as_chunks::<2>().0.iter().enumerate() {
         out[i] = (nibble(pair[0])? << 4) | nibble(pair[1])?;
     }
     Some(out)
