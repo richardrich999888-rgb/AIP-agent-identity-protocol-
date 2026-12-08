@@ -160,5 +160,7 @@ if [ -n "$LOAD_PID" ]; then
   echo "load_generator_alive_at_end=$(kill -0 "$LOAD_PID" 2>/dev/null && echo yes || echo no)" >> "$OUT/environment.txt"
 fi
 ( cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
+# The seal must check as committed (D8): every listed file present and equal.
+python3 -I "$HERE/verify_seal.py" "$OUT" || { echo "seal does not verify: $OUT"; FAILS=$((FAILS + 1)); }
 echo "runs=$(( $(echo $SCENARIOS | wc -w) * REPS)) failures=$FAILS out=$OUT"
 [ "$FAILS" -eq 0 ]
