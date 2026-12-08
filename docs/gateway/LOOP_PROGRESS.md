@@ -67,7 +67,72 @@ The full workspace invocation used Debian SoftHSM2 2.6.1-3 in a user directory, 
 
 ## Defects
 
-- **G-D1, OPEN.** Clippy 0.1.100 on rustc 1.100.1 rejects two existing uses of `chunks_exact` in `aip-standalone/aip-moat/src/protocol.rs` at lines 218 and 271. Reproduce with the Clippy command above.
-- **G-D2, OPEN.** The edge harness locates sibling binaries relative to the running test executable. Cargo 1.100.1 ran test binaries from `target/debug/build/<package>/<hash>/out/`. Nested Cargo builds succeeded, but the harness looked in that directory for the observer and workload executables and failed. See `aip-standalone/aip-edge/src/transport.rs:247–294`. Reproduce with `cargo test --locked -p aip-edge --test end_to_end` using the same toolchain.
-- **G-D3, OPEN.** The ghost-demo verifier test helper derives the Cargo profile from the test executable's parent layout. On Cargo 1.100.1 it passed a build hash as the profile. The first nested build failed and three further tests encountered the poisoned initialization. See `aip-standalone/ghost-demo/tests/live_nexora.rs:49–85`. Reproduce with `cargo test --locked -p ghost-demo --test live_nexora`.
-- **G-D4, BLOCKED on a suitable kernel runner.** One XDP verifier test expected EACCES from the verifier and observed EPERM at program load. The runner had an empty effective capability set. This run supplies no verifier verdict for that assertion. Reproduce with `cargo test --locked -p aip-observe --test gate10_xdp_evaluation`. See `aip-standalone/aip-observe/tests/gate10_xdp_evaluation.rs:305–336`.
+- **G-D1, FIXED in pass 2.** Clippy 0.1.100 on rustc 1.100.1 rejects two existing uses of `chunks_exact` in `aip-standalone/aip-moat/src/protocol.rs` at lines 218 and 271. Reproduce with the Clippy command above.
+- **G-D2, FIXED in pass 2.** The edge harness locates sibling binaries relative to the running test executable. Cargo 1.100.1 ran test binaries from `target/debug/build/<package>/<hash>/out/`. Nested Cargo builds succeeded, but the harness looked in that directory for the observer and workload executables and failed. See `aip-standalone/aip-edge/src/transport.rs:247–294`. Reproduce with `cargo test --locked -p aip-edge --test end_to_end` using the same toolchain.
+- **G-D3, FIXED in pass 2.** The ghost-demo verifier test helper derives the Cargo profile from the test executable's parent layout. On Cargo 1.100.1 it passed a build hash as the profile. The first nested build failed and three further tests encountered the poisoned initialization. See `aip-standalone/ghost-demo/tests/live_nexora.rs:49–85`. Reproduce with `cargo test --locked -p ghost-demo --test live_nexora`.
+- **G-D4, VERIFIED on native Linux in pass 2.** One XDP verifier test expected EACCES from the verifier and observed EPERM at program load. The runner had an empty effective capability set. This run supplies no verifier verdict for that assertion. Reproduce with `cargo test --locked -p aip-observe --test gate10_xdp_evaluation`. See `aip-standalone/aip-observe/tests/gate10_xdp_evaluation.rs:305–336`.
+
+## Pass 2 — G0 gate repairs and native qualification
+
+[Draft PR #34](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/34) targets the Sniffer Dog branch. The updated base at `2a8c41b3434ba29e8a06d7a41b849b72b2b05b32` was merged into the gateway work branch. The checked gateway source head is `f4541ffbadb7cd600c71d68fcba9107b6699735b`. GitHub’s PR test merge `ecf014d70f3e6a5ffbbb01ccab4908a6a26cef99` and the source head both resolve to tree `70a6d92c3bf3c118ff4480fc1725c430e3dae300`.
+
+| Published commit | Change |
+| --- | --- |
+| `02da85c5f4582962fa0ac37c03e8a241e98f8a76` | Use fixed-size byte chunks in the moat decoder and cover a non-ASCII boundary. |
+| `6443fcf9f5dca6bc13c3badd05f4ee79911a0995` | Resolve the observer and workload paths from Cargo build artifacts. |
+| `1c812becf979753fe6a55ce6537cc33709d426fe` | Locate the ghost-demo offline verifier from Cargo output. |
+| `35a763313073876f22420faaefe786c7bdf8d619` | Bring in the updated base and format the incoming seal assertions. |
+| `f4541ffbadb7cd600c71d68fcba9107b6699735b` | Make the polling blind-spot assertion independent of a port-number collision in unrelated signed fields. |
+
+### Local commands and counts
+
+The Rust toolchain and build environment are the same as pass 1. Both full workspace invocations below used the real SoftHSM2 module. All 15 HSM tests passed in each run. The PATH wrapper and its shared library can be replaced with a system-wide Debian SoftHSM2 installation.
+
+```sh
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+export AIP_PKCS11_MODULE="$(realpath ../work/softhsm/usr/lib/x86_64-linux-gnu/softhsm/libsofthsm2.so)"
+export PATH="$(realpath ../work/bin):$PATH"
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --locked --no-fail-fast
+```
+
+| Check | Result |
+| --- | --- |
+| Formatting and Clippy on the checked head | Both exited 0. Cargo printed two existing unused-dependency manifest warnings. |
+| Workspace on `1c812be` | 302 test binaries and 54 doctest targets. 3,458 passed, 1 failed, 10 ignored. [Output](evidence/g0-repair/local-workspace.txt.gz) |
+| Workspace after base sync, on `f4541ff` | 302 test binaries and 54 doctest targets. 3,459 passed, 1 failed, 10 ignored. The local kernel denied BPF load before verifier execution. [Output](evidence/g0-repair/local-synced-workspace.txt.gz) |
+| `cargo test --locked -p aip-moat --lib` | 1 binary, 36 passed. |
+| `cargo test --locked -p aip-edge --test end_to_end` | 1 binary. Before 0 passed and 14 failed. After 14 passed. |
+| `cargo test --locked -p ghost-demo --test live_nexora` | 1 binary. Before 2 passed and 4 failed. After 6 passed. |
+| Same two Cargo integration targets with `CARGO_TARGET_DIR="$(realpath ../work/pass2-relocated/final)"` and `CARGO_BUILD_BUILD_DIR="$(realpath ../work/pass2-relocated/build)"` | 2 binaries, 20 passed. [Targeted outputs](evidence/g0-repair/targeted-runs.txt.gz) |
+| `cargo test --locked -p aip-moat --test sealed_records` | 1 binary, 7 passed. |
+| `cargo test --locked -p aip-observe --test blind_spots` | Deterministic collision on the old assertion failed once. Corrected suite ran 1 binary with 9 passed. [Before and after](evidence/g0-repair/pr-repairs.txt.gz) |
+| Gateway decision-service integration tests | 0 binaries. The service is scheduled for G2. |
+
+### GitHub-hosted qualification
+
+The [P0-048 native Linux run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499192) executed the checked head and passed all ten required cases, including both XDP verifier cases. The unmodified workflow contains the exact privilege setup and invocation. The archive reports this source commit and its 19 manifest entries verify. SHA-256 of the [downloaded artifact](evidence/g0-repair/native-qualification.zip) is `809e86f7e2f11c984d071452619377afde8a7acaa7c3371ea2f4f21d733b8219`. Verify from the repository root with:
+
+```sh
+tmpdir=$(mktemp -d)
+unzip -q docs/gateway/evidence/g0-repair/native-qualification.zip -d "$tmpdir"
+(cd "$tmpdir/p0-native-evidence" && sha256sum -c SHA256SUMS)
+```
+
+The [hosted Rust quality job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499099/job/147765340263) passed formatting, Clippy, and both workspace profiles. Counts below include doctests. [Retained commands and per-target totals](evidence/g0-repair/hosted-quality-targets.txt.gz)
+
+| Hosted command | Test binaries | Doctest targets | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bash validation/ci/with_cgroup.sh cargo test --workspace --locked --no-fail-fast` | 302 | 54 | 3,460 | 0 | 10 |
+| `bash validation/ci/with_cgroup.sh cargo test --workspace --release --locked --no-fail-fast` | 302 | 54 | 3,462 | 0 | 8 |
+| `bash validation/ci/with_cgroup.sh cargo llvm-cov --locked --workspace --lcov --output-path lcov.info` | 302 | 0 | 3,458 | 0 | 8 |
+
+The PostgreSQL integration, Python SDK, RED suite, coverage, genuine-agent execution, Agent Zero, real-agent contracts and RBI rehearsal also passed. The overall CI and Security workflows failed on G-D7 and G-D8 below. G0 stays **BLOCKED** under the pass’s any-failure rule. The required Rust workspace checks are green on the qualified host. G1 remains TODO. Resolve the dependency findings and establish a disposition for the historical Helm evidence before treating the PR as green.
+
+### Further defects found by PR checks
+
+- **G-D5, FIXED.** Rustfmt rejected the newly inherited seal assertions in the first PR merge tree. The workspace format check passes after the base sync and all seven seal tests pass.
+- **G-D6, FIXED.** The historical polling test searched all serialized evidence for the hexadecimal digits of the listener port. A collision in unrelated signed metadata caused the coverage failure. The test now exercises that collision explicitly and checks the signed observation fields and process identity directly.
+- **G-D7, OPEN.** Trivy returned four HIGH findings in `validation/enterprise/results/HELM_20261028T103133Z/template-enabled.yaml` at lines 33 and 43. Rule IDs are KSV-0009, KSV-0010, KSV-0118 and KSV-0121. The archived template has the same Git blob on the base and gateway branches. [SARIF archive](evidence/g0-repair/trivy.zip) · [Security run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499071)
+- **G-D8, OPEN.** `cargo audit --ignore RUSTSEC-2026-0097` reported five vulnerabilities. `cargo deny check` failed on those five and one unmaintained dependency. The six denied advisories were RUSTSEC-2026-0543, -0620, -0626, -0649, -0650 and -0659. The base locks the same affected versions. Both checks used the repository's existing policy. [Findings](evidence/g0-repair/cargo-security-findings.txt.gz) · [CI job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499099/job/147765340260)
