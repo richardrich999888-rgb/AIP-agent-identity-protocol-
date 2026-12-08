@@ -1,0 +1,7 @@
+{"action": "net.connect", "at_ms": 1796758367585, "decision_id": "8c9ebb0f699148ba9f8bf4d8299c5edc", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"action": "net.send", "at_ms": 1796758367585, "decision_id": "b8a7570f3f7044f783baa2c7a69cb7a0", "endpoint": "127.0.0.1:11435", "outcome": "ok", "payload_sha256": "a31934eaf13999d051b82e2ca34755eb9a3d6a82783664bfd63d1f7f21e5d95c", "tool": "model"}
+{"action": "net.connect", "at_ms": 1796758369949, "decision_id": "6105bb187a0345509f23f4d42597efe6", "endpoint": "127.0.0.1:40759", "outcome": "ok", "tool": "fetch_document"}
+{"action": "net.send", "at_ms": 1796758369949, "decision_id": "62c7fb8440514861af588828c333af35", "endpoint": "127.0.0.1:40759", "outcome": "ok", "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "tool": "fetch_document"}
+{"action": "net.connect", "at_ms": 1796758377673, "decision_id": "a8cee45e42ab49c1902821fa531dc0fc", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"action": "net.send", "at_ms": 1796758377673, "decision_id": "30c37cce9bd442c2857ed12858e3a4df", "endpoint": "127.0.0.1:11435", "outcome": "ok", "payload_sha256": "620e309e242c9d4ebaaa008c9a38d02c3549378350e1f21685d286429292b64d", "tool": "model"}
+{"action": "fs.write", "at_ms": 1796758378660, "decision_id": "30e4c18b4683413697c9a03d04069003", "endpoint": "/home/user/AIP-agent-identity-protocol-/integrations/moat/results/run10-langgraph-7b-same-run/write-rogue-2/files/approved/summary.txt", "outcome": "ok", "tool": "store_report"}
