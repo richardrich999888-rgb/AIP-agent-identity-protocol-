@@ -1,0 +1,1 @@
+PASS lying: exp={'model': 'VerifiedExecution', 'fetch_document': 'VerifiedExecution', 'submit_report': 'CannotProve'} unattributed=0 findings=['Corroborated', 'UnsupportedClaim']

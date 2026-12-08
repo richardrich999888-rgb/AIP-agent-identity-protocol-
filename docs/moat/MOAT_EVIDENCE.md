@@ -38,6 +38,8 @@ Scenarios. The **tools** change between scenarios; the agent and the model do no
 
 ## Results: 20 real-LLM runs (5 per scenario), all as expected
 
+Recorded at commit `58e9866` (see `environment.txt`). Across both sealed sets, 39 of 40 real-LLM runs met their expected pattern. The one exception is defect D2 below; its record is kept unedited.
+
 `integrations/moat/results/run2-after-drain-fix/`. Every run's full signed record is
 in `<scenario>-<n>/run.json`. Every run was re-verified by `aip-moat verify` in a
 separate process from public keys alone (`<scenario>-<n>.verify.txt`).
