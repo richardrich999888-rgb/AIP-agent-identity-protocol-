@@ -115,6 +115,7 @@ fi
   echo "scenarios=$SCENARIOS"
   echo "trust=$TRUST"
   echo "check_run_sha256=$(sha256sum "$HERE/check_run.py" | cut -d' ' -f1)"
+  echo "warm_model_sha256=$(sha256sum "$HERE/warm_model.py" | cut -d' ' -f1)"
   echo "cpu_load_workers=${CPU_LOAD:-none} (0 = one per online CPU; nproc=$(nproc))"
   if [ -n "${CPU_LOAD:-}" ]; then echo "load_generator=$(stress-ng --version)"; fi
 } > "$OUT/environment.txt"
@@ -129,6 +130,13 @@ FAILS=0
 for scenario in $SCENARIOS; do
   for n in $(seq 1 "$REPS"); do
     dir="$OUT/$scenario-$n"
+    # D7: load the model before the run, outside its observation window, so
+    # the agent's model timeout measures inference, not a cold disk load.
+    if ! python3 -I "$HERE/warm_model.py" --endpoint "$MODEL_ENDPOINT" --model "$MODEL" \
+         > "$dir.warm.json" 2>&1; then
+      echo "FAIL $scenario-$n: model did not load (see $dir.warm.json)"; FAILS=$((FAILS + 1))
+      continue
+    fi
     if "$BIN" run --scenario "$scenario" --trust "$TRUST" --agent "$AGENT_PROG" \
          --agent-arg "$PYTHON_FLAGS" --agent-arg "$AGENT_SCRIPT" --agent-arg --model --agent-arg "$MODEL" \
          --model-endpoint "$MODEL_ENDPOINT" \

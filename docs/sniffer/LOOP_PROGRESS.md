@@ -137,6 +137,19 @@ Numbering continues from the moat loop (D1-D4).
     that no batch carries an observation or kernel record dated after its
     claimed coverage, that batches tile, and that closing batches exist.
 
+- **D7 (harness, FIXED): the run7 seal started on a cold model.** run7
+  honest-1 (`integrations/moat/results/run7-langgraph-7b-same-run/`, kept
+  as produced with `FAILED.md` and `SHA256SUMS`) ended `agent error: timed
+  out`: the agent's first model call (`MODEL_TIMEOUT_S` 300 s) included
+  the cold load of the 4.2 GiB model; no effect was attempted, no verdict
+  produced. Stopped the set there (rule 3). Fix: `warm_model.py` loads the
+  model before every run, outside the observation window, and requires
+  `/api/ps` to list it resident with the pinned digest (fail closed);
+  run.sh records each load in `<run>.warm.json` and the script's hash in
+  `environment.txt`. Regression: `test_warm_model.py` (7 tests). The agent
+  timeout was not raised. Re-seal under a new run number: run10 (run8 and
+  run9 are reserved by this plan for S2 and S4).
+
 ## Notes
 
 ### S1 (IN_PROGRESS)
