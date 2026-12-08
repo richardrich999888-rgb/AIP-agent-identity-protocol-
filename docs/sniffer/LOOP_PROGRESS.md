@@ -36,6 +36,23 @@ Numbering continues from the moat loop (D1-D4).
   name and `create_dir` that refuses an existing directory. After the fix:
   m12 passed in every full-file run (see S1 notes). Product code was not
   involved; the sealed sets run one scenario at a time and are unaffected.
+- **D6 (observer, OPEN, root cause being confirmed):** in about 1 in 10
+  full runs of `aip-moat/tests/live_scenarios.rs`, the LAST effect of a run
+  is absent from the signed record while the collector signs health
+  `Active` / continuity `Verified` over that window (fail-open coverage).
+  Seen on two sources: `submit_report net.send` (4 records,
+  `ActionEvidenceDoesNotMatch`, m1/m11/m14) and `checksum_document
+  process.exec` (1 record, `ActionEvidenceUnavailable`, m6); in one m2
+  run the exfiltration's send was not accused (its connect was). No false
+  accusation seen. Ruled out: drain error (send parse errors are skipped,
+  not fatal), ring wraparound copy (correct), perf throttling (no
+  THROTTLE/UNTHROTTLE records in 6 iterations), the 2 s per-source drain
+  deadline alone (it fires routinely, also with serial runs that pass).
+  Hypothesis under test: a per-CPU perf ring fills between drains, the
+  kernel drops new samples, and its PERF_RECORD_LOST is written only after
+  the run's final drain, so the loss is never accounted. Sealed run4-run6
+  used the same collector; their limits text will be updated once the
+  cause is confirmed.
 
 ## Notes
 
