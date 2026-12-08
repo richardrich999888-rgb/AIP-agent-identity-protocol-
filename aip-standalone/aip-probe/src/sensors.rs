@@ -1043,6 +1043,63 @@ mod tests {
             .collect()
     }
 
+    /// Regression for the merge of the cutoff line (PR #12) with the
+    /// rendezvous line (PR #8). Every drain treats a full live buffer as a
+    /// recorded fault; the rendezvous, added on the other line, ingested up to
+    /// EXEC_RENDEZVOUS_EVENTS past that bound. A full buffer must stop it
+    /// before any ingest, and the published batch must withdraw the
+    /// mechanism rather than present an over-full window as complete.
+    #[test]
+    fn rendezvous_stops_at_the_live_buffer_bound_and_withdraws_the_mechanism() {
+        let mut probe = pending_failed_ordering();
+        // Upper bound only: the loop stops on the probe's own capacity test,
+        // so this needs no access to the observe crate's private limit.
+        const MORE_THAN_THE_LIVE_BOUND: usize = 1 << 16;
+        for event in sched_backlog(MORE_THAN_THE_LIVE_BOUND) {
+            if !probe.live_event_capacity_available() {
+                break;
+            }
+            probe.ingest_sched_event(event);
+        }
+        assert!(
+            !probe.live_event_capacity_available(),
+            "fixture must start with the live buffer full"
+        );
+        let held = probe.pending_kernel_events().len();
+
+        // A real counterpart is waiting: pairing WOULD succeed if the bound
+        // were ignored, which is exactly the overflow this rules out.
+        let mut waiting = sched_backlog(8);
+        waiting.push(aip_observe::ProcEvent {
+            kind: KernelLifecycleKind::ProcessExec {
+                pid: 7097,
+                old_pid: 7097,
+                filename: "/test/counterpart-behind-a-full-buffer".into(),
+            },
+            cpu: 0,
+            timestamp_ns: 264_533_357_961,
+            cgroup: CgroupSample::NotSampled,
+        });
+        let mut reader = FakeExecReader::new(waiting, vec![]);
+        let report = acquire_exec_witnesses(&mut probe, &mut reader);
+
+        assert_eq!(report.stop, ExecRendezvousStop::CapacityExhausted);
+        assert_eq!(report.events, [0, 0], "nothing may be ingested past the bound");
+        assert_eq!(probe.pending_kernel_events().len(), held);
+
+        let batch = probe.batch_through([4; 16], 1, 2, None);
+        let sched = batch
+            .mechanism_integrity
+            .iter()
+            .find(|r| r.mechanism == SourceMechanism::SchedTracepoint)
+            .map(|r| r.integrity);
+        assert_eq!(
+            sched,
+            Some(aip_observe::MechanismIntegrity::Unverifiable),
+            "an over-full window must not be published as complete"
+        );
+    }
+
     #[test]
     fn one_sided_backlog_acquires_actual_witness_beyond_old_128_ceiling() {
         use aip_observe::detect_cross_sensor_divergence_default;

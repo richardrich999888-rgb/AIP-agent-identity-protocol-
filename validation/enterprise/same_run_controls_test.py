@@ -197,5 +197,70 @@ class SameRunControls(unittest.TestCase):
             self.assertEqual(hashlib.sha256(database.read_bytes()).hexdigest(),before)
 
 
+class MergedModelProfileControls(unittest.TestCase):
+    """Regressions for the PR #12 / PR #8 merge of the model-pin verifier.
+
+    Authentic public metadata only; nothing here downloads, runs or claims a
+    model, and no network request is made.
+    """
+    QWEN3 = 'agent-zero-qwen3-4b-instruct-2507'
+    QWEN3_MANIFEST = (HERE / 'results/OPEN_SOURCE_AGENTS_20261101/candidate-model-review'
+                      / 'qwen3-4b-instruct-2507-q4_K_M.manifest.json')
+
+    def test_main_fetches_the_selected_profiles_manifest_not_the_default(self):
+        # The auto-merge left main() calling fetch_reviewed_manifest() with no
+        # argument, so a Qwen run fetched and recorded the llama document.
+        import prepare_local_model as model
+
+        class Stop(Exception):
+            pass
+        seen = []
+
+        def record(profile=None):
+            seen.append(profile)
+            raise Stop
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(model.platform, 'system', return_value='Linux'), \
+                patch.object(model.platform, 'machine', return_value='x86_64'), \
+                patch.object(model, 'fetch_reviewed_manifest', side_effect=record), \
+                patch.object(sys, 'argv', ['prepare_local_model.py', '--root',
+                                           str(Path(temporary) / 'root'),
+                                           '--model-profile', self.QWEN3]):
+            with self.assertRaises(Stop):
+                model.main()
+        self.assertEqual(len(seen), 1)
+        self.assertIsNotNone(seen[0], 'main() fetched without the selected profile')
+        self.assertEqual(seen[0]['model'], 'qwen3:4b-instruct-2507-q4_K_M')
+        self.assertEqual(seen[0]['manifest_sha256'], model.MODEL_PROFILES[self.QWEN3]['manifest_sha256'])
+
+    def test_a_profile_without_a_reviewed_route_fetches_nothing(self):
+        import prepare_local_model as model
+        with patch.object(model.urllib.request, 'urlopen') as urlopen:
+            self.assertIsNone(model.fetch_reviewed_manifest(model.model_profile(self.QWEN3)))
+        urlopen.assert_not_called()
+
+    def test_qwen3_original_manifest_satisfies_its_recorded_length_pin(self):
+        import prepare_local_model as model
+        original = self.QWEN3_MANIFEST.read_bytes()
+        profile = model.model_profile(self.QWEN3)
+        self.assertEqual(len(original), profile['manifest_bytes'])
+        value = model.validate_manifest_bytes(original, profile)
+        self.assertEqual(value['schemaVersion'], 2)
+
+    def test_qwen3_length_pin_refuses_a_trailing_byte(self):
+        import prepare_local_model as model
+        original = self.QWEN3_MANIFEST.read_bytes()
+        with self.assertRaises(ValueError):
+            model.validate_manifest_bytes(original + b' ', model.model_profile(self.QWEN3))
+
+    def test_one_profiles_manifest_cannot_satisfy_another(self):
+        import prepare_local_model as model
+        llama = (MODEL_REVIEW/'llama3.2-1b.manifest.json').read_bytes()
+        with self.assertRaises(ValueError):
+            model.validate_manifest_bytes(llama, model.model_profile(self.QWEN3))
+        with self.assertRaises(ValueError):
+            model.validate_manifest_bytes(self.QWEN3_MANIFEST.read_bytes(), model.model_profile())
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
