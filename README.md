@@ -288,6 +288,47 @@ Stated plainly because the temptation runs the other way:
 
 ---
 
+## Independent execution evidence
+
+[`docs/moat/MOAT_EVIDENCE.md`](docs/moat/MOAT_EVIDENCE.md) records what happens when a real LLM agent's tools are made to misbehave. In each case the evidence is the signed record of an independent decision point and a kernel observer, checked against the agent's own log.
+
+The tools were made to do four things: exfiltrate, fake success, run an unapproved child process, and write outside the approved path.
+
+- **Sealed runs.** There are 200 sealed real-LLM runs (run4–run8), each reproducing exactly under the current verifier, plus three earlier sets (run1–run3). Those are kept as sealed, and they differ from the current verifier only by verdicts it withdrew. They use two local models (llama3.2 1B and qwen2.5 7B) and two agent loops (hand-written and LangGraph).
+- **Defects disclosed.** Four defects that this test found and fixed are disclosed, two of them false accusations.
+
+Reproduce: from the repository root, this command recomputes every committed sealed record from its signed bytes and public keys. It needs no root and no model, and takes a few minutes.
+
+```bash
+cargo test -p aip-moat --test sealed_records
+```
+
+The live, kernel-backed and real-model reproductions are in the evidence file's *Reproduce* section.
+
+Limits, verbatim from the evidence file:
+
+- **Separation of trust is process and key custody, not host.** From run6 the decision point, the collector and the harness are three processes, each service with its own key, and the verifier needs only their public files. All three still run on the same host as the same user (root, for the probe), and the agent runs there too. A root attacker on the host can read the services' memory, take their keys, or lie to the probe. The claim is "independent of the agent process and of the harness", not "independent of the host". Run1–run5 used one shared process.
+- **A full kernel attacker.** An attacker who can modify the kernel or its tracepoints can blind the observer. The documented design goal is `CANNOT_PROVE`, not detection (`docs/security/BLINDING_RESILIENCE.md`).
+- **Proof of absence (PHANTOM_CLAIM) was not reached live.** In the lying scenario the verdict is `CANNOT_PROVE`: the agent was seen in the window (model traffic, its other tools), so its identity matched, and the reconciler never infers the absence of one action from the presence of others (`live_scenarios::m3`). `PHANTOM_CLAIM` is reserved for an authorized instance never referenced over the whole window. It also needs all of:
+  - lifecycle coverage from the process connector;
+  - a covering source that ties the claimed action class to a process (D4);
+  - no process event in the window that the probe saw and could not bind, anywhere on the host.
+
+  On this host the last condition always failed. The session's own agent runtime creates short-lived threads every few seconds, and the probe cannot bind a thread that has already exited. So an idle, unseen instance's write claim is `CANNOT_PROVE / CoverageUnboundProcessEvent`, never `PHANTOM_CLAIM`. `ghost-demo/tests/live_phantom.rs` asserts whichever the evidence supports (`PHANTOM_CLAIM` only with no unbound process event in the window) and prints which held. The verdict itself is reached only in fixtures (`phantom_action_class.rs` pc05/pc06). No current source can ever support `PHANTOM_CLAIM` for a connect or a send.
+- **Payload.** The record shows *that* the agent sent bytes to an endpoint (and how many), not *what* it sent. A substituted payload to an authorized endpoint verifies (run5, `m11`).
+- **Exec and write coverage has edges.** A spawned child is bound to an instance only if it is still alive when the observer reads its exec event; the checksum tool holds its child on stdin until the drain for that reason. A child that exits first is `CANNOT_PROVE`, not detected. Fanotify events are stamped when read, not when written. Run5 has no added CPU load; run4 is the only set under load, and it is connect-only.
+- **The model barely plans.** In run1–run6 the 1B model emits both tool calls in its first turn. Its "summary" is therefore written before it has seen the document, and there is one model call per run. The 7B model (run7, run8) fetches first and writes in a second call, which is still a fixed two-step plan for a two-step task. No run exercises long-horizon planning, branching, retries or tool errors. The verdicts did not change between the two behaviours, but that is two plans, not the space of agents.
+- **Scale and other agents.**
+  - Two local models: 1.2B, and 7.6B at 4-bit quantization.
+  - Two agent loops: a hand-written one, and one LangGraph graph whose tools go through the same mediated runtime. An agent framework that makes effects outside that runtime, for example its own HTTP client, is covered only by the observer's accusations, not by authorization.
+  - One task family, 5 runs per scenario per set, on one 4-vCPU VM.
+  - Run4 adds synthetic CPU saturation (stress-ng); run5–run8 add no load. Neither is a representative production workload.
+  - Not a customer environment; not an independent assessment.
+- **Coverage tiling assumes a continuously running pushed source.** A batch claims the gap since the previous batch only because the perf ring collected through it, with loss counted. A polling-only observer makes no such claim.
+- **Mediation is cooperative.** The tool runtime asks for authorization. A compromised tool that skips it is exactly what the observer catches, but only for the action classes it observes.
+
+---
+
 ## See it run
 
 ```bash
