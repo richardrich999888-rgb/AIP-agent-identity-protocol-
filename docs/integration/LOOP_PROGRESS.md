@@ -8,7 +8,7 @@ Standing constraints inherited from the gateway loop: G0 is BLOCKED on G-D7 (fou
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| I0 Pin and notices | IN_PROGRESS | [Pass 1](#pass-1-i0). All local checks pass. Waiting on the hosted cgroup test and audit jobs on the draft PR. |
+| I0 Pin and notices | BLOCKED | [Checkout, audit and qualification results](#i0-checkout-and-audit-qualification). The repository security check reports the inherited G-D7 host-probe findings. |
 | I1 vanian-guard skeleton | TODO | |
 | I2 Data Protection | TODO | |
 | I3 Indian-language path and Guardrails | TODO | |
@@ -38,9 +38,9 @@ A screen is LIVE only when an end-to-end Playwright test drives real traffic or 
 | Security Posture (`security-posture`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
 | AI Applications (`ai-applications`) | DEMO | I14 | |
 | App Catalog (`app-catalog`) | DEMO | I14 | |
-| AI Agents (`ai-agents`) | LIVE | gateway reader `agents` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| AI Agents (`ai-agents`) | LIVE | gateway reader `agents` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Shadow AI (`shadow-ai`) | DEMO | I14 | |
-| MCP Servers (`mcp-servers`) | LIVE | gateway reader `servers`, `tools` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| MCP Servers (`mcp-servers`) | LIVE | gateway reader `servers`, `tools` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Behavioral Activity (`behavioral-activity`) | DEMO | I8 | |
 | Data Protection, analytics view (`data-analytics`) | DEMO | I2 | |
 | Risk Analysis (`risk-analysis`) | DEMO | I17 | |
@@ -49,26 +49,26 @@ A screen is LIVE only when an end-to-end Playwright test drives real traffic or 
 | Analytics (`analytics`) | DEMO | I17 | |
 | Conversation Explorer (`conversations`) | DEMO | I8; intent column I5 | |
 | Intent Classification (`intent-classification`) | DEMO | I5 | |
-| Alerts (`alerts`) | LIVE (entries only) | gateway reader `alerts`; rules I6 | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| Alerts (`alerts`) | LIVE (entries only) | gateway reader `alerts`; rules I6 | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Investigations (`investigations`) | DEMO | I7 | |
 | Runtime Protection (`runtime-protection`) | DEMO | I4 | |
 | Guardrails (`guardrails`) | DEMO | I3 | |
 | Model Protection (`model-protection`) | DEMO | I10 | |
 | Data Protection (`data-protection`) | DEMO | I2 | |
 | AI Red Teaming (`ai-red-teaming`) | DEMO | I11 | |
-| Policies (`policies`) | LIVE | gateway reader `policies` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| Policies (`policies`) | LIVE | gateway reader `policies` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Users (`users-groups`) | DEMO | I12 | |
 | Groups (`groups`) | DEMO | I12 | |
 | Compliance (`compliance`) | DEMO | I13 | |
 | AI Governance (`ai-governance`) | DEMO | I13 | |
 | Sniffer Dog (`sniffer-dog`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
-| AIP Identity (`identity-authorization`) | LIVE | gateway reader `decisions` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| AIP Identity (`identity-authorization`) | LIVE | gateway reader `decisions` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Agent Lineage (`agent-lineage`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
 | Ghost & Orphan AI (`ghost-orphan-agents`) | DEMO | I17 | |
 | Attribution (`attribution`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
-| Agent Inventory (`agent-inventory`) | LIVE | gateway reader `inventory` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| Agent Inventory (`agent-inventory`) | LIVE | gateway reader `inventory` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Runtime Activity (`runtime-activity`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
-| Execution Evidence (`evidence-audit`) | LIVE | gateway reader `receipts` | [G9 real console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) |
+| Execution Evidence (`evidence-audit`) | LIVE | gateway reader `receipts` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Verification (`verification`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
 | Audit Trails (`audit-trails`) | DEMO | I17 | |
 | Spending (`ai-finops`) | DEMO | I9 | |
@@ -126,3 +126,30 @@ Owner decisions recorded in [UPSTREAM_NOTES](UPSTREAM_NOTES.md), none needed yet
 `origin/claude/vanian-gateway` moved past `fbad0603` with three probe and Trivy-scope commits (`70a733e`, `0212ecc`, `9d0d169`). They are not merged here.
 
 Ledger: LIVE 14, DEMO 32, NEW 8, BLOCKED 0.
+
+
+### I0 checkout and audit qualification
+
+9 December 2026. The backend changes are `5bb034c` (restrict the PurpleLlama checkout), `261ed32` (run the exact backend revision with the pinned console on Linux), and `b245ca6` (enforce the other three mixed-licence scopes). Console commits are `d0c1296` (remediate six production packages), `5992ce7` (backport the gateway's audited Rust dependencies) and `971fb77` (replace the two yanked dependency versions and their generated Serde crates). Both PRs are draft. [Backend #35](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/35) · [Console #36](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/36)
+
+| Check | Observed result |
+| --- | --- |
+| Pinned licence verification and CycloneDX reproduction | 70 verified, 0 problems. The 70-component SBOM matched the committed file byte for byte. Four upstreams had freshly materialized, path-restricted checkouts. The remaining 66 used their pinned Git trees and licence evidence for this verification. |
+| Restricted working trees and stored Git blobs | PurpleLlama 96 files / 96 blobs, Indpy 6 / 6, agent-threat-rules 848 / 848, agent-governance-toolkit 4,981 / 4,824. Every stored blob was in the approved set. Fresh checkout and reuse both passed on the hosted runner. |
+| Python pin tooling | Ruff passed, strict mypy passed for six source files, pytest 65 passed with zero failed or skipped, pip-audit found zero vulnerabilities in 11 test-environment packages. |
+| Native Linux backend | Rustfmt and all-features Clippy passed. The cgroup workspace run passed 3,470 tests with 0 failed and 10 ignored across 310 binaries and 56 doctest targets. |
+| Console | Production npm audit reported zero. Typecheck and build passed. Hosted qualification passed 24 native/adapter tests and 16 Playwright tests with zero skips. Local browser-only qualification passed 15 and skipped one native fixture. |
+| Reader regression | Eight real MCP calls through the built Worker test stack. Five blocked, three reached the tool. Seven screens displayed verified rows. Per-screen counts and the signed receipt are in the retained gateway log. |
+| Rust supply chain | Standalone cargo-audit found zero vulnerabilities or warnings on both branches with an empty ignore list. Cargo-deny passed the repository policy on both. On console CI, 289 binaries and 54 doctest targets ran in each profile. Debug passed 3,340 with 10 ignored and release passed 3,342 with 8 ignored. Both had zero failures. The focused run passed 200 across 19 binaries and 3 doctest targets, with 3 ignored. |
+| Trivy | I0 introduced zero images. Repository scans reproduced G-D7 on both PRs. The archived enabled profile had four findings, the backend PR's current enabled render had three, and both collector-only renders had zero. The console PR's enabled render had four. |
+
+**Disposition.** The outstanding repository-wide security check keeps I0 BLOCKED under the all-gates rule. The G-D7 deployment disposition belongs to the owner. I1 remains TODO. Screen totals are 14 LIVE, 32 DEMO, 8 NEW and 0 BLOCKED.
+
+| Defect | Reproduction and resolution |
+| --- | --- |
+| I-D1 | An unrestricted clone wrote two forbidden synthetic marker files. An initial sparse checkout still stored an extra root blob in the real PurpleLlama repository. The checkout now verifies both the working tree and the object store and refuses unsuitable existing clones. Three other mixed-licence pins use the same check. |
+| I-D2 | `npm audit --omit=dev` found six affected production packages on the console base, one critical, three high and two moderate. The upgraded lockfile reports zero at every severity. |
+| I-D3 | pip-audit reported PYSEC-2026-1845 for pytest 8.4.2 in the original pin-test environment. The pinned pytest 9.0.3 environment passed the audit. |
+| I-D4 | Standalone cargo-audit found five RustSec advisories in the console base lockfile. The first dependency update resolved the five and surfaced four yanked packages. The final console lockfile gives zero advisories and zero warnings. |
+
+[Exact commands and retained raw outputs](evidence/i0/QUALIFICATION.md) · [Native and paired qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483) · [Console qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48333492254) · [Backend security scan](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690462) · [Console security scan](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48333492178)
