@@ -7,12 +7,12 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
 | G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | DONE | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
-| G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
-| G4 — Inventory and fingerprints | BLOCKED | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
+| G3 — AIP authorisation | DONE | Bind real AIP authority to verified identity. All six failure cases close. |
+| G4 — Inventory and fingerprints | DONE | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | BLOCKED | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
-| G6 — Policies | BLOCKED | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
+| G6 — Policies | DONE | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | BLOCKED | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
-| G8 — Performance | TODO | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
+| G8 — Performance | BLOCKED | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
 | G9 — Console read API | TODO | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
 
 ## Pass 1 — G0
@@ -198,3 +198,24 @@ G6 published at `47567de6ca5afa595e8c7308e0b8dc09de6307e1`. G2 passed its [hoste
 To verify offline, unpack the archive and run `aip-moat verify --gateway gateway-bundle.json --anchors-from anchors`. Hold the public anchors separately in an operational deployment. The route mandates gateway-only access to the specified upstream. A bypass finding requires an independently signed upstream call without the decision header and its TCP peer address/port matched to the completed Sniffer Dog transition of the expectation-bound process. The ordinary AIP reconciliation is reported alongside the route finding. An absent or unbound event supplies no positive attribution.
 
 `cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp -p aip-moat --lib` ran three binaries, 38 passed, 0 failed, 0 ignored. The native job sets up tracefs and requires a positive peer/instance match; it retains failure evidence. D6 is fixed in the base. Next is G8.
+
+## Pass 10 — G8 loopback benchmark
+
+G7 published at `cfae38ab79806c134b362abb619003468fdce892`. Run `deploy/gateway/demo.sh --benchmark benchmark.json` on Linux with a fresh output path. The benchmark uses the pinned release gateway, a release decision point, the same verified JWT, agent, echo server and arguments in both cases. Eight initialized sessions issue an open-loop 100 calls/s. Two counterbalanced runs per configuration contribute 600 measured calls each. The schedule-to-reply measure includes late dispatches. Raw per-call times, each run, machine details and dispatch-to-reply percentiles are [retained here](evidence/g8/benchmark.json.gz).
+
+| Loopback case | p50 ms | p99 ms | Completed calls/s |
+| --- | ---: | ---: | ---: |
+| Without hook | 1.499 | 4.007 | 100.21 |
+| With hook | 2.551 | 7.709 | 100.23 |
+
+On AMD EPYC 9V74 80-Core Processor (x86_64, 9 CPUs in affinity, kernel 6.18.64), the measured added p99 was 3.702 ms. The under-5-ms target was met on this run. Inside CheckRequest, authorization, signing and durable request persistence took p50 0.410 ms and p99 1.351 ms. The server witnessed 1,232 successful tool calls including warmups. The guarded half generated 616 request signatures and 616 response signatures. This measures loopback at one load point.
+
+`cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` exited 0. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 8 binaries and 2 doctest targets, 9 passed, 0 failed, 0 ignored. The full hosted workspace gate awaits the published commit. Next is G9.
+
+| Prior pass, hosted quality job | Binaries / doctest targets | Debug passed / failed / ignored | Release passed / failed / ignored |
+| --- | --- | --- | --- |
+| G3 [quality](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48232424326/job/148059298032) | 314 / 57 | 3522 / 0 / 10 | 3524 / 0 / 8 |
+| G4 [quality](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48232697093/job/148060206016) | 315 / 57 | 3524 / 0 / 10 | 3526 / 0 / 8 |
+| G6 [quality](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48233635689/job/148063295811) | 316 / 57 | 3524 / 0 / 10 | 3526 / 0 / 8 |
+
+The real-service workflow passed at each of those three revisions.

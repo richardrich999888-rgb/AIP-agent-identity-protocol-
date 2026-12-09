@@ -42,6 +42,7 @@ async fn main() -> Fallible<()> {
             "VANIAN_CLIENT_CA",
         )?)?));
     let server = DecisionPoint {
+        measure_requests: env::var("VANIAN_MEASURE_REQUESTS").as_deref() == Ok("1"),
         scanner: {
             let key = public_key(&env::var("VANIAN_APPROVER_KEY")?)?;
             let public = public_key_from_private(&key)?;

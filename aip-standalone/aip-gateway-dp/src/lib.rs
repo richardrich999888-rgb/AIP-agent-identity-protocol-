@@ -42,6 +42,7 @@ pub struct DecisionPoint {
     pub authority: authority::Authority,
     pub scanner: scanner::Scanner,
     pub policy_key: [u8; 32],
+    pub measure_requests: bool,
 }
 
 pub fn tool_scope(server: &str, tool: &str) -> String {
@@ -235,7 +236,12 @@ impl ExtMcp for DecisionPoint {
         &self,
         request: Request<McpRequest>,
     ) -> Result<Response<McpRequestResult>, Status> {
-        self.request(request.into_inner())
+        let started = self.measure_requests.then(std::time::Instant::now);
+        let result = self.request(request.into_inner());
+        if let Some(start) = started {
+            eprintln!("request_ns {}", start.elapsed().as_nanos());
+        }
+        result
             .map(Response::new)
             .map_err(|_| Status::unavailable("GATEWAY_EVIDENCE_UNAVAILABLE"))
     }

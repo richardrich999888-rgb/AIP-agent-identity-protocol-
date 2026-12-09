@@ -126,7 +126,7 @@ def verify(envelope, trust):
         bytes(sig["signature_bytes"]), hashlib.sha256(preimage).digest())
 
 
-def run(work, binaries, gateway, evidence, bundle_dir=None, native=False):
+def run(work, binaries, gateway, evidence, bundle_dir=None, native=False, benchmark=None):
     auth = str(binaries / "aip-execution-assurance")
     def issuer(command, value):
         env = dict(os.environ, AIP_AUTHORITY_CONFIG=str(work / "keys/authority.json"))
@@ -143,6 +143,11 @@ def run(work, binaries, gateway, evidence, bundle_dir=None, native=False):
     trust_file = work / "keys/trust.json"
     trust = json.loads(trust_file.read_text())
     token = make_token(work, trust["agent_id"])
+    if benchmark:
+        path = work / "keys/authority.json"
+        settings = json.loads(path.read_bytes())
+        settings.update(max_ttl_ms=300000, requested_ttl_ms=240000)
+        path.write_bytes(canonical(settings))
     expectation = issuer("authorize", {"agent_id": trust["agent_id"], "process_id": os.getpid(),
                           "tool_id": scope, "arguments": arguments})["expectation"]
     report_expectation = issuer("authorize",{"agent_id":trust["agent_id"],"process_id":os.getpid(),"tool_id":scope,"arguments":declared})["expectation"]
@@ -197,7 +202,11 @@ def run(work, binaries, gateway, evidence, bundle_dir=None, native=False):
                       VANIAN_POLICY_PUBLIC=policy_public, VANIAN_APPROVER_KEY=approval_key.private_bytes_raw().hex(), VANIAN_SCANNER_SPOOL=str(scanner_spool),
                       VANIAN_DB=str(db), VANIAN_DP_ADDR=f"127.0.0.1:{dp}",
                       VANIAN_GATEWAY_KEY=(work / "keys/gateway.key").read_text())
-        start(stack, work, "dp", [str(binaries / "aip-gateway-dp")], dp_env, dp)
+        dp_binary = binaries / "aip-gateway-dp"
+        if benchmark:
+            dp_binary = binaries.parent / "release/aip-gateway-dp"
+            dp_env["VANIAN_MEASURE_REQUESTS"] = "1"
+        start(stack, work, "dp", [str(dp_binary)], dp_env, dp)
         listen = port()
         policies = {"jwtAuth": {"issuer": "vanian-demo", "audiences": ["gateway"],
                                 "jwks": {"file": str(work / "jwks.json")}},
@@ -216,6 +225,16 @@ def run(work, binaries, gateway, evidence, bundle_dir=None, native=False):
         tools = agent.discover()
         assert len(tools) == 1, tools
         name = tools[0]["name"]
+        if benchmark:
+            from benchmark import compare
+            baseline_port = port()
+            config["gateways"]["private"]["port"] = baseline_port
+            del policies["mcpGuardrails"]
+            baseline = work / "baseline.json"
+            baseline.write_bytes(canonical(config))
+            start(stack, work, "baseline", [gateway, "-f", str(baseline)], env, baseline_port)
+            compare(benchmark, lambda p: Agent(p, token), listen, baseline_port, arguments, upstream, db, work / "dp.log", gateway)
+            return
         deny = agent.call("tools/call", {"name": name, "arguments": {"message": "outside grant"}})
         assert deny.get("result", {}).get("isError") or "error" in deny, deny
         assert not upstream.calls
@@ -328,8 +347,9 @@ if __name__ == "__main__":
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--bundle-dir",type=Path)
     parser.add_argument("--require-native",action="store_true")
+    parser.add_argument("--benchmark", type=Path)
     args = parser.parse_args()
     if args.require_native and not args.bundle_dir:
         parser.error("--require-native needs --bundle-dir")
     with tempfile.TemporaryDirectory(prefix="vanian-gateway-") as tmp:
-        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence,args.bundle_dir,args.require_native)
+        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence,args.bundle_dir,args.require_native,args.benchmark)

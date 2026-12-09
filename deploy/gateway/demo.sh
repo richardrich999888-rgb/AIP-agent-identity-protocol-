@@ -22,6 +22,9 @@ if ! "$python" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import
 fi
 cargo build --locked -p aip-moat --bin aip-moat -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --bin aip-gateway-pin --bin aip-gateway-policy --bin aip-gateway-export --example check_boundary
 target_dir=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
+if [[ " $* " == *" --benchmark "* ]]; then
+  cargo build --locked --release -p aip-gateway-dp --bin aip-gateway-dp
+fi
 scanner_setup=$(deploy/gateway/scanner/prepare.sh)
 export VANIAN_SCANNER_PYTHON="${scanner_setup%%$'\n'*}"
 export VANIAN_SCANNER_SOURCE="${scanner_setup#*$'\n'}"
