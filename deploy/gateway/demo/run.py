@@ -1,0 +1,203 @@
+"""Run an independent, JWT-authenticated MCP agent against the pinned gateway."""
+import argparse
+import base64
+import contextlib
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import threading
+import time
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
+from server import EchoServer
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def make_token(work, subject):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    numbers = key.public_key().public_numbers()
+    jwk = {"kty": "RSA", "kid": "local", "alg": "RS256", "e": "AQAB",
+           "n": b64(numbers.n.to_bytes(256, "big"))}
+    (work / "jwks.json").write_text(json.dumps({"keys": [jwk]}))
+    header = {"alg": "RS256", "kid": "local", "typ": "JWT"}
+    claims = {"iss": "vanian-demo", "aud": "gateway", "exp": int(time.time()) + 3600, "sub": subject}
+    signed = (b64(canonical(header)) + "." + b64(canonical(claims))).encode()
+    return signed.decode() + "." + b64(key.sign(signed, padding.PKCS1v15(), hashes.SHA256()))
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def start(stack, work, name, argv, env, listen):
+    log = stack.enter_context((work / (name + ".log")).open("w"))
+    process = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT)
+    def stop():
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+    stack.callback(stop)
+    for _ in range(200):
+        if process.poll() is not None:
+            raise RuntimeError((work / (name + ".log")).read_text()[-4000:])
+        try:
+            with socket.create_connection(("127.0.0.1", listen), .15):
+                return
+        except OSError:
+            time.sleep(.05)
+    raise TimeoutError(name)
+
+
+class Agent:
+    def __init__(self, listen, token):
+        self.listen, self.token, self.session, self.number = listen, token, None, 0
+
+    def call(self, method, params=None, notify=False):
+        msg = {"jsonrpc": "2.0", "method": method}
+        if not notify:
+            self.number += 1
+            msg["id"] = self.number
+        if params is not None:
+            msg["params"] = params
+        conn = http.client.HTTPConnection("127.0.0.1", self.listen, timeout=12)
+        headers = {"Authorization": "Bearer " + self.token, "Content-Type": "application/json",
+                   "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        try:
+            conn.request("POST", "/mcp", canonical(msg), headers)
+            resp = conn.getresponse()
+            self.session = resp.getheader("Mcp-Session-Id", self.session)
+            if resp.status >= 300:
+                raise ValueError(f"HTTP {resp.status} {resp.read(500)!r}")
+            if notify:
+                return None
+            if "text/event-stream" in resp.getheader("Content-Type", ""):
+                for line in resp:
+                    if line.startswith(b"data:"):
+                        payload = json.loads(line[5:])
+                        if payload.get("id") == self.number:
+                            return payload
+                raise ValueError("no matching SSE response")
+            return json.loads(resp.read())
+        finally:
+            conn.close()
+
+    def discover(self):
+        self.call("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                 "clientInfo": {"name": "vanian-loopback-agent", "version": "1"}})
+        self.call("notifications/initialized", notify=True)
+        return self.call("tools/list")["result"]["tools"]
+
+
+def verify(envelope, trust):
+    record, sig = envelope["record"], envelope["signature"]
+    assert sig["algorithm"] == "Ed25519" and sig["signer_id"] == trust["gateway_id"]
+    digest = hashlib.sha256(canonical(record)).digest()
+    assert bytes(sig["payload_hash"]) == digest
+    preimage = (b"\x01" + sig["signer_id"].encode() + sig["timestamp"].to_bytes(8, "little")
+                + bytes(sig["nonce"]) + digest)
+    ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(trust["gateway_public_key_hex"])).verify(
+        bytes(sig["signature_bytes"]), hashlib.sha256(preimage).digest())
+
+
+def run(work, binaries, gateway, evidence):
+    auth = str(binaries / "aip-execution-assurance")
+    def issuer(command, value):
+        env = dict(os.environ, AIP_AUTHORITY_CONFIG=str(work / "keys/authority.json"))
+        return json.loads(subprocess.check_output([auth, command], input=canonical(value), env=env))
+    arguments = {"message": "authorized echo"}
+    scope = "4:echoecho"
+    observer = ed25519.Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
+    issuer("init-authority", {"directory": str(work / "keys"), "model_id": "vanian-loopback-agent",
+           "allowed_calls": [{"tool_id": scope, "arguments": arguments}], "observer_id": "demo-observer",
+           "observer_public_key_hex": observer})
+    trust_file = work / "keys/trust.json"
+    trust = json.loads(trust_file.read_text())
+    token = make_token(work, trust["agent_id"])
+    expectation = issuer("authorize", {"agent_id": trust["agent_id"], "process_id": os.getpid(),
+                          "tool_id": scope, "arguments": arguments})["expectation"]
+    grants = work / "grants.json"
+    grants.write_bytes(canonical([{"server": "echo", "tool": "echo", "expectation": expectation}]))
+    with contextlib.ExitStack() as stack:
+        upstream = EchoServer()
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        stack.callback(upstream.server_close)
+        stack.callback(upstream.shutdown)
+        dp = port()
+        db = work / "evidence.sqlite"
+        dp_env = dict(os.environ, VANIAN_TRUST=str(trust_file), VANIAN_GRANTS=str(grants),
+                      VANIAN_DB=str(db), VANIAN_DP_ADDR=f"127.0.0.1:{dp}",
+                      VANIAN_GATEWAY_KEY=(work / "keys/gateway.key").read_text())
+        start(stack, work, "dp", [str(binaries / "aip-gateway-dp")], dp_env, dp)
+        listen = port()
+        policies = {"jwtAuth": {"issuer": "vanian-demo", "audiences": ["gateway"],
+                                "jwks": {"file": str(work / "jwks.json")}},
+                    "mcpGuardrails": {"processors": [{"kind": "remote", "host": f"127.0.0.1:{dp}",
+                        "methods": {"tools/call": "full"}, "failureMode": "failClosed",
+                        "metadata": {"agent": "jwt.sub", "decision": "mcpGuardrails.decision"}}]}}
+        config = {"gateways": {"private": {"port": listen, "bindAddress": "127.0.0.1"}},
+                  "mcp": {"gateways": ["private"], "policies": policies,
+                          "targets": [{"name": "echo", "mcp": {"host": f"http://127.0.0.1:{upstream.server_port}/mcp"}}]}}
+        cfg = work / "agentgateway.json"
+        cfg.write_bytes(canonical(config))
+        env = dict(os.environ, ADMIN_ADDR="127.0.0.1:0", STATS_ADDR="127.0.0.1:0", READINESS_ADDR="127.0.0.1:0")
+        start(stack, work, "agentgateway", [gateway, "-f", str(cfg)], env, listen)
+        agent = Agent(listen, token)
+        tools = agent.discover()
+        assert len(tools) == 1, tools
+        name = tools[0]["name"]
+        deny = agent.call("tools/call", {"name": name, "arguments": {"message": "outside grant"}})
+        assert deny.get("result", {}).get("isError") or "error" in deny, deny
+        assert not upstream.calls
+        passed = agent.call("tools/call", {"name": name, "arguments": arguments})
+        assert passed.get("result", {}).get("content", [{}])[0].get("text") == "authorized echo", passed
+        assert len(upstream.calls) == 1
+        with sqlite3.connect(db) as con:
+            rows = con.execute("SELECT request,response FROM calls ORDER BY rowid").fetchall()
+        records = [json.loads(item) for row in rows for item in row if item]
+        assert len(rows) == 2 and len(records) == 3
+        for rec in records:
+            verify(rec, trust)
+        blocked, allowed, reply = [r["record"]["body"] for r in records]
+        assert blocked["verdict"] == "block" and allowed["verdict"] == "allow"
+        assert allowed["decision_id"] == reply["decision_id"]
+        assert bytes(allowed["params_sha256"]) == hashlib.sha256(canonical({"name": "echo", "arguments": arguments})).digest()
+        assert bytes(reply["result_sha256"]) == hashlib.sha256(canonical(passed["result"])).digest()
+        print(json.dumps(records[1], indent=2))
+        output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
+                  "trust": trust, "expectation": expectation, "receipts": records, "upstream_calls": upstream.calls,
+                  "blocked_wire_reply": deny, "allowed_wire_reply": passed}
+        if evidence:
+            with evidence.open("x") as f:
+                json.dump(output, f, indent=2)
+        print("2 calls, 1 blocked, 1 reached the tool, 3 independently verified signatures")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bin-dir", required=True, type=Path)
+    parser.add_argument("--agentgateway", required=True)
+    parser.add_argument("--evidence", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="vanian-gateway-") as tmp:
+        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence)

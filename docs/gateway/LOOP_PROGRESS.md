@@ -6,7 +6,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | --- | --- | --- |
 | G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
 | G1 — Data structures | BLOCKED | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
-| G2 — Smallest end-to-end | TODO | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
+| G2 — Smallest end-to-end | BLOCKED | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | TODO | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | TODO | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | TODO | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
@@ -144,3 +144,11 @@ Published record implementation `e8fc1f70be8f27c28e9558a0122355f88fb8b66d`. The 
 On nightly 1.102.0 (3839a756d), cargo-fuzz 0.13.2 completed 10,000 seeded iterations on a working copy of the five vectors. The sandbox disallows LeakSanitizer’s process inspection at exit. The first invocation returned 1 after the iterations. Repeating with address checking and leak detection disabled returned 0. From the crate directory run `ASAN_OPTIONS=detect_leaks=0 cargo +nightly fuzz run receipt_decoder "$CROOT" -- -seed=1 -runs=10000 -max_len=262145` with `CROOT` a fresh copy of `tests/vectors`. [First output](evidence/g1/local-fuzz-lsan.log.gz) · [Second output](evidence/g1/local-fuzz-asan.log.gz)
 
 G1 awaits the [hosted workspace gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48230972498). Next independent pass is G2.
+
+## Pass 4 — G2 real single-tool call
+
+Run `deploy/gateway/demo.sh --evidence "$PWD/single-call.json"` on Linux with Cargo, curl and Python 3. The harness starts agentgateway v1.8.1, the tonic decision point, a one-tool HTTP server and a deterministic MCP agent. It provisions an independent AIP authority and signing keys at runtime. The gateway verifies the JWT issuer and audience and supplies the subject through CEL. At CheckResponse it recovers a per-call decision ID from request-phase processor metadata. The receipt store uses SQLite WAL with FULL synchronization.
+
+The agent made two calls. One returned INVALID_AUTHORITY and zero upstream dispatches. One reached the server and returned its echo. Independent Ed25519 verification passed for both request receipts and the response. Hand check of the [retained output](evidence/g2/single-call.json) found decision `776dc560653ca71801bddf959ac9e3da` in the signed allow, the server’s forwarded header, and the signed response. The canonical params digest starts `f8cd3ec8`; the result digest starts `78ceafa3`. The server received an additional empty MCP _meta object after the request hook. The request receipt commits to the actual hook input.
+
+`cargo fmt --all -- --check`, `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings`, and `cargo test --locked -p aip-gateway -p aip-gateway-dp` run alongside the real-traffic script. The native workspace run is recorded against the published PR head. Next is G3.

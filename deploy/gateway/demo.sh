@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/vanian-gateway"
+mkdir -p "$cache"
+gateway="${AGENTGATEWAY:-$cache/agentgateway-1.8.1}"
+if [[ ! -x "$gateway" ]]; then
+  [[ -z "${AGENTGATEWAY:-}" && "$(uname -sm)" == 'Linux x86_64' ]] || { echo "Set AGENTGATEWAY to the v1.8.1 binary for this host" >&2; exit 1; }
+  tmp=$(mktemp "$cache/download.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  curl -fLsS https://github.com/agentgateway/agentgateway/releases/download/v1.8.1/agentgateway-linux-amd64 -o "$tmp"
+  echo "69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191  $tmp" | sha256sum -c -
+  chmod 755 "$tmp"
+  mv "$tmp" "$gateway"
+fi
+"$gateway" --version | python3 -c 'import json,sys; assert json.load(sys.stdin)["git_revision"] == "b22a72a024a29699b559ea8df2deb32c7bcb4ccf"'
+python=python3
+if ! "$python" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert hasattr(Ed25519PublicKey,"public_bytes_raw")' 2>/dev/null; then
+  python3 -m venv "$cache/python"
+  python="$cache/python/bin/python"
+  "$python" -m pip install -q 'cryptography==46.0.6'
+fi
+cargo build --locked -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp
+target_dir=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
+exec "$python" deploy/gateway/demo/run.py --bin-dir "$target_dir/debug" --agentgateway "$gateway" "$@"
