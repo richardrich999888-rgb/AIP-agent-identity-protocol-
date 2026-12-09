@@ -6,6 +6,7 @@ pub mod artifacts;
 pub mod auth;
 pub mod authority;
 pub mod console;
+pub mod coverage;
 pub mod deployments;
 pub mod enterprise;
 pub mod evidence;
@@ -88,6 +89,9 @@ pub struct AppState {
     pub observer_trust: observations::ObserverTrustStore,
     /// Tenant/admin supplied same-run anchors and independently retained checkpoints.
     pub run_trust: runs::RunTrustStore,
+    /// Live coverage monitor for one tenant (`/v1/coverage`), or `None`
+    /// when the deployment configured none.
+    pub coverage: Option<Arc<coverage::LiveCoverage>>,
 }
 
 /// Whether the service will sign on an agent's behalf using a key the caller
@@ -219,7 +223,7 @@ pub fn router_with_deployments(
         .route("/v1/runs/:id/evaluation", get(runs::evaluation))
         .route("/v1/runs/:id/verdict", get(runs::verdict))
         .route("/v1/agents/:agent_id/runs", get(runs::for_agent))
-        .route("/v1/coverage", get(enterprise::coverage))
+        .route("/v1/coverage", get(coverage::coverage))
         .route("/v1/health", get(enterprise::health))
         .route("/v1/observations", post(observations::submit))
         .route("/v1/observations/:id", get(observations::raw))

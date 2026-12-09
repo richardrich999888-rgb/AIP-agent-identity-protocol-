@@ -126,6 +126,9 @@ members = [
     # covered the observer chain, so the Phase 1 exit gate's "the verifier
     # accepts it offline" had no verifier an outside party could run.
     "aip-standalone/aip-observe-verify",
+    # Live coverage monitor (Sniffer Dog S3): per-sensor state from fresh,
+    # verified signed health; only ever lowers what a window can support.
+    "aip-standalone/aip-coverage",
     "aip-standalone/aip-real-tests",
     "aip-standalone/banking_demo",
     # ── the HTTP service tier (B-10) ───────────────────────────────────

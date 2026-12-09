@@ -29,6 +29,8 @@ aip-protocol = { path = "../aip-standalone/aip-protocol" }
 aip-reconcile = { path = "../aip-standalone/aip-reconcile" }
 aip-ledger   = { path = "../aip-standalone/aip-ledger" }
 aip-observe-verify = { path = "../aip-standalone/aip-observe-verify" }
+aip-coverage = { path = "../aip-standalone/aip-coverage" }
+aip-observe = { path = "../aip-standalone/aip-observe" }
 aip-mcp-gateway = { path = "../aip-standalone/aip-mcp-gateway" }
 
 axum               = "0.7"
@@ -69,7 +71,6 @@ deadpool-postgres  = { version = "0.14", optional = true }
 # Real documents from the real producing crates, so the verdict-API tests
 # verify what an auditor would verify rather than a stand-in.
 aip-authorize = { path = "../aip-standalone/aip-authorize" }
-aip-observe   = { path = "../aip-standalone/aip-observe" }
 aip-registry  = { path = "../aip-standalone/aip-registry" }
 # `Reconciliation::fixture_default` — a verdict shaped like engine output,
 # so a test can exercise a class the engine cannot currently reach. The

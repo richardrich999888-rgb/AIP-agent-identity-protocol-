@@ -117,6 +117,13 @@ impl ObserverTrustStore {
     pub fn source_sha256(&self) -> Option<&str> {
         self.source_sha256.as_deref()
     }
+    /// The configured anchor for one tenant, observer and key version, if
+    /// any. Used by the live coverage monitor, which takes its observer key
+    /// from this file and nowhere else.
+    pub fn anchor(&self, tenant: &str, observer: &str, version: u32) -> Option<&[u8; 32]> {
+        self.anchors
+            .get(&(tenant.to_string(), observer.to_string(), version))
+    }
     fn key(&self, tenant: &str, observer: &str, version: u32) -> Result<&[u8; 32], ApiError> {
         if self.anchors.is_empty() {
             return Err(error(

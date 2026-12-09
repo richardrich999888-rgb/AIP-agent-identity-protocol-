@@ -314,6 +314,7 @@ pub fn app_state(
         managed_signing,
         observer_trust: Default::default(),
         run_trust: Default::default(),
+        coverage: None,
     })
 }
 

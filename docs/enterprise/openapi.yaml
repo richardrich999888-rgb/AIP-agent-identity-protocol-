@@ -15,7 +15,8 @@ info:
     Kernel findings, tool-boundary comparison and limitations remain separate;
     filing does not establish live coverage or a business outcome.
     Historical collector archive admission requires
-    institution-configured observer anchors; current coverage remains unavailable.
+    institution-configured observer anchors and never feeds /v1/coverage, which
+    reports live coverage only from a configured monitor's fresh signed health.
     Optional Admin deployment registration is configuration metadata only and
     does not modify verifier trust anchors or grant authority.
     Signed protocol documents remain opaque to clients
@@ -258,10 +259,10 @@ paths:
   /v1/coverage:
     get:
       operationId: getObservationCoverage
-      summary: Report the unavailable collector-to-service observation pipeline
+      summary: Live per-sensor coverage snapshot, or explicit unavailability
       responses:
         '200':
-          description: Explicit absence of integrated coverage; never a fabricated pass
+          description: Signed live coverage snapshot when a monitor is configured for the tenant; otherwise explicit unavailability. Never a fabricated pass.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Coverage' }
@@ -1107,13 +1108,48 @@ components:
         next_offset: { type: [integer, 'null'], minimum: 1 }
       additionalProperties: false
     Coverage:
-      type: object
-      required: [status, reason, independent_execution_verified]
-      properties:
-        status: { const: unavailable }
-        reason: { const: collector_observation_pipeline_not_connected }
-        independent_execution_verified: { const: false }
-      additionalProperties: false
+      description: >-
+        Unavailable when no live coverage monitor serves the caller's tenant.
+        Otherwise a snapshot signed by the service key, evaluated against the
+        service clock at evaluated_at_ms: per sensor live, degraded, lost or
+        blinded, and a verdict cap. Any expected sensor not live caps every
+        verdict at CANNOT_PROVE; no value raises a verdict. Never evidence of
+        execution.
+      oneOf:
+        - type: object
+          required: [status, reason, independent_execution_verified]
+          properties:
+            status: { const: unavailable }
+            reason: { const: collector_observation_pipeline_not_connected }
+            independent_execution_verified: { const: false }
+          additionalProperties: false
+        - type: object
+          required: [status, scope, independent_execution_verified, signed_snapshot, limitations]
+          properties:
+            status: { const: monitored }
+            scope: { const: live_sensor_coverage }
+            independent_execution_verified: { const: false }
+            signed_snapshot:
+              type: object
+              x-rust-type: aip_coverage::SignedCoverageSnapshot
+              required: [snapshot, signer_public_key, signature]
+              properties:
+                snapshot:
+                  type: object
+                  required: [version, observer_id, key_version, evaluated_at_ms, basis, source_rejected, max_health_age_ms, max_coverage_lag_ms, max_future_skew_ms, max_clock_error_ms, sensors, verdict_cap, live_window]
+                  properties:
+                    verdict_cap: { enum: [CANNOT_PROVE, NOT_CAPPED] }
+                    sensors:
+                      type: array
+                      items:
+                        type: object
+                        required: [sensor, expected, status, reason]
+                        properties:
+                          status: { enum: [live, degraded, lost, blinded] }
+                signer_public_key: { type: string, pattern: '^[0-9a-f]{64}$' }
+                signature: { type: string, pattern: '^[0-9a-f]{128}$' }
+            limitations: { type: array, items: { type: string } }
+          additionalProperties: false
     Health:
       type: object
       required: [status, service, version, evidence_store, observation_pipeline, probe_health, collector_health]

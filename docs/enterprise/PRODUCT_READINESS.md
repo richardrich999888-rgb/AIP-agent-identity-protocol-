@@ -133,8 +133,14 @@ enrollment and per-tenant trust policy; institutional TLS/mTLS/IdP/rate limits;
 secret/key rotation and real HSM/KMS integration; retention/encrypted backups;
 release signing/SBOM/image scanning; and a qualified independent assessment.
 
-Current `/v1/coverage` remains unavailable because no live coverage monitor is
-connected. Admitting a historical signed snapshot does not change that. An API
+`/v1/coverage` is served by a live coverage monitor when a deployment
+configures one (`aip-coverage`; see BANK_INTEGRATION_GUIDE "Live coverage"):
+per-sensor live/degraded/lost/blinded from the collector's newest verified
+signed health, judged against the service clock, signed by the service key.
+Any expected sensor not live caps verdicts at CANNOT_PROVE; nothing raises one.
+Unconfigured, it reports unavailable. The monitor reads the collector's archive
+on the service host; there is no remote health transport. Admitting a
+historical signed snapshot never feeds it. An API
 packet signature, gateway `Forwarded`, model recommendation or static dashboard
 must never be promoted to proof of authorized execution or a completed banking
 transaction.

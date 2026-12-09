@@ -222,6 +222,20 @@ async fn main() {
                 eprintln!("aip-service: same-run trust configuration: {e}");
                 std::process::exit(1)
             });
+    // Live coverage monitor (optional). Partial configuration refuses start.
+    let coverage =
+        airon_aip::coverage::LiveCoverage::from_lookup(|k| std::env::var(k).ok(), &observer_trust)
+            .unwrap_or_else(|e| {
+                eprintln!("aip-service: coverage monitor configuration: {e}");
+                std::process::exit(1)
+            })
+            .map(Arc::new);
+    match &coverage {
+        Some(c) => tracing::info!(tenant = c.tenant_id(), "live coverage monitor configured"),
+        None => {
+            tracing::info!("no live coverage monitor configured: /v1/coverage reports unavailable")
+        }
+    }
     let state = Arc::new(AppState {
         encoding_key,
         decoding_key,
@@ -240,6 +254,7 @@ async fn main() {
         managed_signing,
         observer_trust,
         run_trust,
+        coverage,
     });
 
     let addr = format!("0.0.0.0:{port}");

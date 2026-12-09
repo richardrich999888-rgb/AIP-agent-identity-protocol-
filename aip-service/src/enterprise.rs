@@ -358,20 +358,6 @@ pub async fn access(principal: Principal) -> Json<Access> {
 }
 
 #[derive(Serialize)]
-pub struct Coverage {
-    status: &'static str,
-    reason: &'static str,
-    independent_execution_verified: bool,
-}
-pub async fn coverage(_principal: Principal) -> Json<Coverage> {
-    Json(Coverage {
-        status: "unavailable",
-        reason: "collector_observation_pipeline_not_connected",
-        independent_execution_verified: false,
-    })
-}
-
-#[derive(Serialize)]
 pub struct Health {
     status: &'static str,
     service: &'static str,

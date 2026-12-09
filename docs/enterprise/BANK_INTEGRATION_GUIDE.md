@@ -82,6 +82,33 @@ exports. An approved Machine/Admin auditor can fetch
 `aip-observe-verify` offline under independently approved public anchors.
 The archive API does not prove that the approved key was physically off-host.
 
+## Live coverage (`/v1/coverage`)
+
+Optional. Without it `/v1/coverage` answers `unavailable`. To serve live
+per-sensor coverage for one tenant, run the service on the collector host (or
+with the collector's state directory mounted read-only) and set:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `AIP_COVERAGE_HEALTH_ARCHIVE` | yes | path of the collector's `state/health.archive.jsonl` |
+| `AIP_COVERAGE_TENANT` | yes | the only tenant served; others get `unavailable` |
+| `AIP_COVERAGE_OBSERVER_ID`, `AIP_COVERAGE_KEY_VERSION` | yes | must match an anchor in `AIP_OBSERVER_TRUST_PATH` for that tenant; the key is taken from there only |
+| `AIP_COVERAGE_EXPECTED_SENSORS` | yes | comma list of collector mechanism names, e.g. `ProcConnector,SchedTracepoint,SockStateTracepoint,SockSendTracepoint` |
+| `AIP_COVERAGE_MAX_HEALTH_AGE_MS` | no (90000) | newest signed health older than this: every sensor `lost` |
+| `AIP_COVERAGE_MAX_COVERAGE_LAG_MS` | no (10000) | attested coverage ending this long before the health was signed: `lost` (probe silent) |
+| `AIP_COVERAGE_MAX_FUTURE_SKEW_MS` | no (2000) | records dated further ahead of the service clock are refused |
+| `AIP_COVERAGE_MAX_CLOCK_ERROR_MS` | no | if set, the collector's signed clock reading must be synchronized and within it, else `degraded` |
+
+Partial or invalid configuration refuses startup. Each request reads the
+newest complete record, verifies it under the anchor, refuses one older than
+or conflicting with a record already admitted (fail closed until a newer valid
+record), and evaluates it against the service clock. The answer is a snapshot
+signed by the service key: per sensor `live`, `degraded`, `lost` or `blinded`
+(a perf-tracepoint sensor while the collector reports `IntegrityUnknown`), and
+`verdict_cap`: `CANNOT_PROVE` unless every expected sensor is live. Coverage
+never raises a verdict and is never evidence that an action executed; archives
+admitted through `/v1/observations` never feed it.
+
 ## Integrate tools and authorization
 
 Follow [MCP gateway integration](MCP_GATEWAY_INTEGRATION.md) for the pinned

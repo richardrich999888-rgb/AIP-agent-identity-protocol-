@@ -202,6 +202,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "aip-coverage"
+version = "0.4.0"
+dependencies = [
+ "aip-crypto",
+ "aip-observe",
+ "aip-types",
+ "ghost-demo",
+ "hex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "aip-crypto"
 version = "0.4.0"
 dependencies = [
@@ -794,6 +807,7 @@ version = "0.2.0"
 dependencies = [
  "aip-authorize",
  "aip-core",
+ "aip-coverage",
  "aip-crypto",
  "aip-ledger",
  "aip-mcp-gateway",
