@@ -348,6 +348,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aip-gateway"
+version = "0.4.0"
+dependencies = [
+ "aip-crypto",
+ "aip-mcp-gateway",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "aip-hsm"
 version = "0.4.0"
 dependencies = [

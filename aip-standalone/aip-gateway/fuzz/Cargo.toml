@@ -1,0 +1,21 @@
+[package]
+name = "aip-gateway-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.10"
+aip-gateway = { path = ".." }
+
+[[bin]]
+name = "receipt_decoder"
+path = "fuzz_targets/receipt_decoder.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
