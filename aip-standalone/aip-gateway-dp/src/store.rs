@@ -14,6 +14,7 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+          CREATE TABLE IF NOT EXISTS server_lists(server TEXT PRIMARY KEY, observed_ms INTEGER NOT NULL) STRICT;
           CREATE TABLE IF NOT EXISTS tools(server TEXT NOT NULL,tool TEXT NOT NULL,digest BLOB NOT NULL,definition BLOB NOT NULL,present INTEGER NOT NULL,approved BLOB,changed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(server,tool)) STRICT;
           CREATE TABLE IF NOT EXISTS crl (issuer TEXT,version INTEGER,seq INTEGER NOT NULL,digest BLOB NOT NULL,PRIMARY KEY(issuer,version)) STRICT;
           CREATE TABLE IF NOT EXISTS revoked (jti BLOB PRIMARY KEY NOT NULL) STRICT;

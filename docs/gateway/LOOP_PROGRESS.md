@@ -9,11 +9,11 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G2 — Smallest end-to-end | DONE | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | DONE | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | DONE | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
-| G5 — Scanner approval | BLOCKED | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
+| G5 — Scanner approval | DONE | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | DONE | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | BLOCKED | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
 | G8 — Performance | BLOCKED | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
-| G9 — Console read API | TODO | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
+| G9 — Console read API | BLOCKED | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
 
 ## Pass 1 — G0
 
@@ -219,3 +219,15 @@ On AMD EPYC 9V74 80-Core Processor (x86_64, 9 CPUs in affinity, kernel 6.18.64),
 | G6 [quality](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48233635689/job/148063295811) | 316 / 57 | 3524 / 0 / 10 | 3526 / 0 / 8 |
 
 The real-service workflow passed at each of those three revisions.
+
+## Pass 11 — G9 console reader
+
+G8 published at `8511b5d81696bfd1367b518ebc6a87941691a090`. The console patch on its separate specified base is [3ad67a7](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/commit/3ad67a78929b9a2a11a7c476f0a5fbd425bb2e31). The gateway PR pins that exact UI commit for the cross-branch integration. No merge or console deployment was made.
+
+`npm run install:ci`, `npm run typecheck` and `npm run build` completed on the console branch. `VANIAN_CHROMIUM=/tmp/chromium deploy/gateway/demo.sh --console-test ../console/apps/vanian-console` drove real MCP traffic and all seven screens through an authenticated HTTPS reader and the built Worker. The locally installed browser was Chromium 158.0.8127.0. The API returned 16 decisions, 19 signed receipts, one MCP server with one tool and its scan results, one authorized identity, two signed policy versions and 13 blocked-call entries. UI tests opened the tool-scan view and rejected a nonmember. Contract tests checked four credential mismatches, four denied write verbs, paging, invalid sizes, scope, unknown routes and signature corruption. [Retained results](evidence/g9/https-browser.jsonl)
+
+**G-D10, FIXED.** Two malformed cases and one oversized call legitimately had no canonical parameter digest. The first reader treated the missing digest as a byte array, returning 503 for valid signed receipts. It now renders an empty digest field and verifies the signature. The regression checks the real malformed-call receipts. [First run](evidence/g9/first-read.log.gz)
+
+`cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 8 binaries, 2 doctest targets, 9 passed, 0 failed, 0 ignored. The hosted workspace and console jobs verify this published change. The reader limits each source projection to 50,000 rows and produces an explicit error when exceeded.
+
+G5's [quality job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48233283105/job/148062136457) passed across 315 binaries and 57 doctest targets. Debug ran 3,524 passed / 0 failed / 10 ignored and release 3,526 / 0 / 8. The real MCP integration also passed. The remaining passes close native verification and outstanding G0 CI findings.

@@ -20,7 +20,7 @@ def issue(work):
     ca_cert = (template(issuer, ca.public_key()).add_extension(x509.BasicConstraints(True, 0), True)
                .sign(ca, hashes.SHA256()))
     (work / "ca.pem").write_bytes(ca_cert.public_bytes(serialization.Encoding.PEM))
-    for name, usage in [("gateway", ExtendedKeyUsageOID.CLIENT_AUTH), ("dp", ExtendedKeyUsageOID.SERVER_AUTH)]:
+    for name, usage in [("gateway", ExtendedKeyUsageOID.CLIENT_AUTH), ("dp", ExtendedKeyUsageOID.SERVER_AUTH), ("reader", ExtendedKeyUsageOID.SERVER_AUTH)]:
         key = ec.generate_private_key(ec.SECP256R1())
         cert = (template(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]), key.public_key())
                 .add_extension(x509.BasicConstraints(False, None), True)

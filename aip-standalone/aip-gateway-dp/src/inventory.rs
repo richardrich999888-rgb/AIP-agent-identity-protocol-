@@ -59,12 +59,17 @@ impl Store {
             ([server], Ok(items)) => (server, items),
             (_, err) => {
                 for s in servers {
+                    tx.execute("DELETE FROM server_lists WHERE server=?", [s])?;
                     tx.execute("UPDATE tools SET present=0 WHERE server=?", [s])?;
                 }
                 tx.commit()?;
                 return Err(err.err().unwrap_or_else(|| "ambiguous tool list".into()));
             }
         };
+        tx.execute(
+            "INSERT OR REPLACE INTO server_lists(server,observed_ms) VALUES(?,?)",
+            params![server, crate::now()?],
+        )?;
         // Mark the old snapshot first. Only missing entries at the end count as removed.
         tx.execute("UPDATE tools SET present=0 WHERE server=?", [server])?;
         for (tool, (digest, definition)) in items {

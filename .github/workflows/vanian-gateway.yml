@@ -50,3 +50,37 @@ jobs:
           name: gateway-native-evidence
           path: ${{ runner.temp }}/native-gateway
           if-no-files-found: error
+  console-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ad67a78929b9a2a11a7c476f0a5fbd425bb2e31
+          path: console-source
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the console and install its pinned browser
+        working-directory: console-source/apps/vanian-console
+        run: |
+          npm run install:ci
+          npm run typecheck
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Drive seven live pages from real MCP traffic
+        run: |
+          set -o pipefail
+          deploy/gateway/demo.sh --console-test "$PWD/console-source/apps/vanian-console" | tee "$RUNNER_TEMP/gateway-console.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-console-traffic
+          path: ${{ runner.temp }}/gateway-console.log
+          if-no-files-found: warn

@@ -126,7 +126,7 @@ def verify(envelope, trust):
         bytes(sig["signature_bytes"]), hashlib.sha256(preimage).digest())
 
 
-def run(work, binaries, gateway, evidence, bundle_dir=None, native=False, benchmark=None):
+def run(work, binaries, gateway, evidence, bundle_dir=None, native=False, benchmark=None, check_reader=False, console=None):
     auth = str(binaries / "aip-execution-assurance")
     def issuer(command, value):
         env = dict(os.environ, AIP_AUTHORITY_CONFIG=str(work / "keys/authority.json"))
@@ -326,6 +326,9 @@ def run(work, binaries, gateway, evidence, bundle_dir=None, native=False, benchm
                 assert result["result"]["content"][0]["text"]=="direct loopback observation"
             capture(bundle_dir,native,binaries,work,upstream,trust,challenge,policy_public,
                     [json.loads(Path(p).read_bytes()) for p in (policy_v1,policy_v2)],report_expectation,declared,swapped,direct,pub,[expectation, report_expectation])
+        if check_reader or console:
+            from reader_check import exercise
+            exercise(stack, work, start, port, trust, pub, policy_public, console)
         print(boundary, end="")
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
@@ -348,8 +351,10 @@ if __name__ == "__main__":
     parser.add_argument("--bundle-dir",type=Path)
     parser.add_argument("--require-native",action="store_true")
     parser.add_argument("--benchmark", type=Path)
+    parser.add_argument("--check-reader",action="store_true")
+    parser.add_argument("--console-test",type=Path)
     args = parser.parse_args()
     if args.require_native and not args.bundle_dir:
         parser.error("--require-native needs --bundle-dir")
     with tempfile.TemporaryDirectory(prefix="vanian-gateway-") as tmp:
-        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence,args.bundle_dir,args.require_native,args.benchmark)
+        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence,args.bundle_dir,args.require_native,args.benchmark,args.check_reader,args.console_test)
