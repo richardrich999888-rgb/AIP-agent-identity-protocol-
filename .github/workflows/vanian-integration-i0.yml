@@ -1,0 +1,106 @@
+name: VANIAN integration I0
+on:
+  pull_request:
+    branches: [claude/vanian-gateway]
+    paths:
+      - 'deploy/integration/**'
+      - 'docs/integration/**'
+      - '.github/workflows/vanian-integration-i0.yml'
+permissions:
+  contents: read
+jobs:
+  pins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check pin tooling and audit its test environment
+        run: |
+          python -m venv "$RUNNER_TEMP/tools"
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/tools/bin/pip" install pip==26.2.2 ruff==0.14.8 mypy==1.18.2 pytest==9.0.3
+          "$RUNNER_TEMP/audit/bin/pip" install pip-audit==2.10.1
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          ruff check deploy/integration
+          mypy --strict deploy/integration/*.py
+          pytest -q deploy/integration
+          "$RUNNER_TEMP/audit/bin/pip-audit" --path "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          python -I deploy/integration/sbom.py "$RUNNER_TEMP/upstreams.cdx.json"
+          cmp "$RUNNER_TEMP/upstreams.cdx.json" docs/integration/evidence/i0/upstreams.cdx.json
+      - name: Verify a fresh licensed checkout and its reuse
+        run: |
+          pin=ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9
+          python -I deploy/integration/llamafirewall.py "$RUNNER_TEMP/PurpleLlama" "$pin"
+          python -I deploy/integration/llamafirewall.py "$RUNNER_TEMP/PurpleLlama" "$pin"
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Qualify the exact backend revision
+        run: |
+          set -o pipefail
+          git rev-parse HEAD
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq softhsm2
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          bash validation/ci/with_cgroup.sh cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/workspace.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: integration-i0-workspace
+          path: ${{ runner.temp }}/workspace.log
+          if-no-files-found: warn
+  paired-console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 971fb77cdcb66abbef397c173d182b7117fa335f
+          path: console-source
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install and audit console packages, then build the Worker
+        working-directory: console-source/apps/vanian-console
+        run: |
+          mkdir "$RUNNER_TEMP/i0-console"
+          git rev-parse HEAD
+          npm run install:ci
+          npm audit --omit=dev --json > "$RUNNER_TEMP/i0-console/npm-audit.json"
+          npm run typecheck
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Drive the built Worker with real MCP traffic
+        run: |
+          set -o pipefail
+          git rev-parse HEAD
+          deploy/gateway/demo.sh --console-test "$PWD/console-source/apps/vanian-console" 2>&1 | tee "$RUNNER_TEMP/i0-console/gateway.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: integration-i0-console
+          path: ${{ runner.temp }}/i0-console
+          if-no-files-found: warn
