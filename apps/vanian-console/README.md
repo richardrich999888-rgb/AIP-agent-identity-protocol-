@@ -94,3 +94,9 @@ The gate builds the Worker, checks types and runs the native, adapter and browse
 ## Release scope
 
 This release supports a supervised evaluation of discovery, agent identity, observation, lineage, investigation and evidence. The remaining commercial screens provide bounded evaluation workflows and connector status. Before customer production use, validate identity-provider configuration, sensor coverage and overhead under representative load, institutional trust anchors and key rotation, disaster recovery, retention, supported deployment topology, support obligations and independent security testing.
+
+### Gateway reader
+
+Set `VANIAN_GATEWAY_ORIGIN` to the customer reader's HTTPS origin and `VANIAN_GATEWAY_TOKEN` to its service credential. Configure the same tenant, site subject and role in `VANIAN_LIVE_MEMBERS` and the reader. Each gateway database serves one tenant. This connects the live identity, evidence, MCP servers and tools, AI agents, agent inventory, policies and alert entries. The remaining archive-backed views use their existing reader. A configured gateway failure displays the source error. Signed request and reply digests are available without exposing tool arguments or returned text. Policy operations use the operator CLI.
+
+With both project branches checked out, run `npm run install:ci && npm run build` in this directory, then `deploy/gateway/demo.sh --console-test /absolute/path/to/apps/vanian-console` from the gateway checkout. The test sends real MCP traffic and opens all seven live pages in Chromium.

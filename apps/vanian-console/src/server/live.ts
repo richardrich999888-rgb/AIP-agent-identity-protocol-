@@ -98,11 +98,21 @@ export async function live(
   params: URLSearchParams,
   env: Cloudflare.Env,
 ) {
-  if (
-    !env.VANIAN_API_ORIGIN ||
-    !env.VANIAN_API_TOKEN ||
-    !env.VANIAN_LIVE_MEMBERS
-  )
+  const gatewayResources: Record<string, string> = {
+    identity: "decisions",
+    evidence: "receipts",
+    "discovery/mcp": params.get("view") === "tools" ? "tools" : "servers",
+    "discovery/agents": "agents",
+    "discovery/inventory": "inventory",
+    policies: "policies",
+    alerts: "alerts",
+  };
+  const useGateway =
+    Object.hasOwn(gatewayResources, api) &&
+    Boolean(env.VANIAN_GATEWAY_ORIGIN || env.VANIAN_GATEWAY_TOKEN);
+  const origin = useGateway ? env.VANIAN_GATEWAY_ORIGIN : env.VANIAN_API_ORIGIN;
+  const token = useGateway ? env.VANIAN_GATEWAY_TOKEN : env.VANIAN_API_TOKEN;
+  if (!origin || !token || !env.VANIAN_LIVE_MEMBERS)
     fail(
       503,
       "LIVE_UNCONFIGURED",
@@ -145,14 +155,17 @@ export async function live(
       "CAPABILITY_UNAVAILABLE",
       "Live mutations require a qualified enforcement connector.",
     );
-  const base = new URL(env.VANIAN_API_ORIGIN!);
+  const base = new URL(origin!);
   if (base.protocol !== "https:" || base.username || base.password)
     fail(
       503,
       "CONFIGURATION_ERROR",
       "The telemetry origin must use an authenticated HTTPS endpoint.",
     );
-  const upstream = new URL("/v1/" + api, base);
+  const upstream = new URL(
+    useGateway ? "/v1/gateway/" + gatewayResources[api] : "/v1/" + api,
+    base,
+  );
   for (const [k, v] of params)
     if (
       [
@@ -179,7 +192,7 @@ export async function live(
       // Keep the service credential on the configured origin. The Worker returns redirects for explicit rejection below.
       redirect: "manual",
       headers: {
-        Authorization: "Bearer " + env.VANIAN_API_TOKEN,
+        Authorization: "Bearer " + token,
         "X-Vanian-Tenant": m.tenant,
         "X-Vanian-Role": m.role,
         "X-Vanian-Subject": uid!,

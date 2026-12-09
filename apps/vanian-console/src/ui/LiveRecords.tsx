@@ -8,6 +8,64 @@ import { Card, Kpi } from "./Home";
 import { I, DataPairs, stamp, Badge } from "./primitives";
 import { Table } from "./Table";
 import type { Column } from "../types";
+const gatewayColumns: Record<string, Column[]> = {
+  "identity-authorization": [
+    ["name", "Target"],
+    ["agent", "Agent identity"],
+    ["state", "Decision"],
+    ["authorization", "Authorization reference"],
+    ["reason", "Reason"],
+    ["at", "Decision time"],
+  ],
+  "evidence-audit": [
+    ["name", "Target"],
+    ["phase", "Receipt"],
+    ["decisionId", "Decision ID"],
+    ["digest", "Signed digest"],
+    ["state", "Signature"],
+    ["at", "Issued"],
+  ],
+  "mcp-servers": [
+    ["name", "Server"],
+    ["tools", "Tools"],
+    ["clean", "Clean"],
+    ["findings", "With findings"],
+    ["pending", "Awaiting scan"],
+    ["at", "Last listed"],
+  ],
+  tools: [
+    ["name", "Tool"],
+    ["server", "Server"],
+    ["scan", "Scan verdict"],
+    ["ruleHits", "Rule hits"],
+    ["fingerprint", "Fingerprint"],
+    ["at", "Last listed"],
+  ],
+  policies: [
+    ["name", "Signed policy"],
+    ["state", "Activation"],
+    ["rules", "Rules"],
+    ["approvedCleanOnly", "Clean approval required"],
+    ["digest", "Digest"],
+    ["at", "Signed"],
+  ],
+  alerts: [
+    ["name", "Block reason"],
+    ["agent", "Agent identity"],
+    ["server", "Server"],
+    ["tool", "Tool"],
+    ["decisionId", "Decision ID"],
+    ["at", "Blocked"],
+  ],
+};
+const gatewayAgents: Column[] = [
+  ["name", "Agent identity"],
+  ["state", "Authority"],
+  ["calls", "Calls with verified authority"],
+  ["allowed", "Allowed"],
+  ["blocked", "Blocked"],
+  ["at", "Last seen"],
+];
 export default function LiveRecords() {
   const d = useDesk(),
     b = d.data!,
@@ -46,35 +104,40 @@ export default function LiveRecords() {
       ].includes(d.page.slug) || !!b.summaries?.archiveActivity,
     authority = d.page.slug === "identity-authorization",
     evidence = ["evidence-audit", "verification"].includes(d.page.slug);
-  const columns: Column[] = observer
-    ? [
-        ["name", "Observation"],
-        ["workload", "Workload"],
-        ["kind", "Actor type"],
-        ["agent", "Agent binding"],
-        ["verification", "Signature"],
-        ["mechanism", "Mechanism"],
-        ["at", "Collector attestation"],
-      ]
-    : authority
+  const gateway = b.meta.source === "VANIAN Gateway",
+    gatewayTools =
+      d.page.slug === "mcp-servers" && d.params.get("view") === "tools";
+  const columns: Column[] = gateway
+    ? (gatewayColumns[gatewayTools ? "tools" : d.page.slug] ?? gatewayAgents)
+    : observer
       ? [
-          ["name", "Authority record"],
-          ["authorization", "Authorization"],
-          ["receipt", "Gateway receipt"],
-          ["verdict", "Execution verdict"],
-          ["reason", "Evidence limit"],
-          ["at", "Assessment time"],
+          ["name", "Observation"],
+          ["workload", "Workload"],
+          ["kind", "Actor type"],
+          ["agent", "Agent binding"],
+          ["verification", "Signature"],
+          ["mechanism", "Mechanism"],
+          ["at", "Collector attestation"],
         ]
-      : evidence
+      : authority
         ? [
-            ["name", "Signed archive"],
-            ["observer", "Observer"],
-            ["items", "Signed items"],
-            ["sensorHealth", "Health statement"],
-            ["state", "Integrity"],
-            ["at", "Attestation"],
+            ["name", "Authority record"],
+            ["authorization", "Authorization"],
+            ["receipt", "Gateway receipt"],
+            ["verdict", "Execution verdict"],
+            ["reason", "Evidence limit"],
+            ["at", "Assessment time"],
           ]
-        : d.page.columns;
+        : evidence
+          ? [
+              ["name", "Signed archive"],
+              ["observer", "Observer"],
+              ["items", "Signed items"],
+              ["sensorHealth", "Health statement"],
+              ["state", "Integrity"],
+              ["at", "Attestation"],
+            ]
+          : d.page.columns;
   return (
     <div className="stack">
       {(d.page.slug === "sniffer-dog" ||
@@ -171,15 +234,37 @@ export default function LiveRecords() {
           mode={d.command ? "command" : "light"}
         />
       )}
+      {gateway && d.page.slug === "mcp-servers" && (
+        <div className="btn-group">
+          <button
+            className="btn small"
+            aria-pressed={!gatewayTools}
+            onClick={() => d.go("mcp-servers?view=servers")}
+          >
+            Servers
+          </button>
+          <button
+            className="btn small"
+            aria-pressed={gatewayTools}
+            onClick={() => d.go("mcp-servers?view=tools")}
+          >
+            Tools and scans
+          </button>
+        </div>
+      )}
       <Table
         title={
-          observer
-            ? "Signed runtime observations"
-            : authority
-              ? "Signed authorizations"
-              : evidence
-                ? "Verified archive records"
-                : d.page.title
+          gateway
+            ? gatewayTools
+              ? "Tools and scans"
+              : d.page.title
+            : observer
+              ? "Signed runtime observations"
+              : authority
+                ? "Signed authorizations"
+                : evidence
+                  ? "Verified archive records"
+                  : d.page.title
         }
         columns={columns}
       />
