@@ -51,9 +51,7 @@ async fn main() -> Fallible<()> {
                 signer: Box::new(InMemoryCustodian::new(&key, &public)?),
             }
         },
-        clean_only: env::var("VANIAN_APPROVED_CLEAN_ONLY")
-            .unwrap_or_else(|_| "true".into())
-            .parse()?,
+        policy_key: public_key(&env::var("VANIAN_POLICY_PUBLIC")?)?,
         authority,
         signer: Box::new(InMemoryCustodian::new(&key, &public)?),
         store: Arc::new(Store::open(Path::new(&env::var("VANIAN_DB")?))?),

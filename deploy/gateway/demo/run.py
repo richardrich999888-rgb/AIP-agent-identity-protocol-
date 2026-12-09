@@ -178,10 +178,23 @@ def run(work, binaries, gateway, evidence):
         approval_key = ed25519.Ed25519PrivateKey.generate()
         dp = port()
         db = work / "evidence.sqlite"
+        policy_cli = str(binaries / "aip-gateway-policy")
+        policy_key = ed25519.Ed25519PrivateKey.generate()
+        policy_public = policy_key.public_key().public_bytes_raw().hex()
+        policy_env = dict(os.environ, VANIAN_POLICY_PUBLIC=policy_public)
+        def sign_policy(version, rules):
+            raw = work / f"policy-{version}.json"
+            raw.write_bytes(canonical({"version":version,"approved_clean_only":True,"rules":rules}))
+            data = subprocess.check_output([policy_cli,"sign",str(raw)],env=dict(policy_env,VANIAN_POLICY_KEY=policy_key.private_bytes_raw().hex()))
+            signed = work / f"signed-policy-{version}.json"
+            signed.write_bytes(data)
+            return str(signed)
+        policy_v1 = sign_policy(1,[{"agent_id":trust["agent_id"],"server":"echo","tool":"echo","verdict":"allow"}])
+        subprocess.run([policy_cli,"activate",str(db),policy_v1],env=policy_env,check=True)
         dp_env = dict(os.environ, VANIAN_TRUST=str(trust_file), VANIAN_GRANTS=str(grants),
                       VANIAN_ISSUERS=str(work / "issuers.json"), VANIAN_CRL=str(work / "crl.json"),
                       VANIAN_DP_CERT=str(work / "dp.pem"), VANIAN_DP_TLS_KEY=str(work / "dp.key"), VANIAN_CLIENT_CA=str(work / "ca.pem"),
-                      VANIAN_APPROVER_KEY=approval_key.private_bytes_raw().hex(), VANIAN_SCANNER_SPOOL=str(scanner_spool),
+                      VANIAN_POLICY_PUBLIC=policy_public, VANIAN_APPROVER_KEY=approval_key.private_bytes_raw().hex(), VANIAN_SCANNER_SPOOL=str(scanner_spool),
                       VANIAN_DB=str(db), VANIAN_DP_ADDR=f"127.0.0.1:{dp}",
                       VANIAN_GATEWAY_KEY=(work / "keys/gateway.key").read_text())
         start(stack, work, "dp", [str(binaries / "aip-gateway-dp")], dp_env, dp)
@@ -221,6 +234,18 @@ def run(work, binaries, gateway, evidence):
         assert bytes(allowed["params_sha256"]) == hashlib.sha256(canonical({"name": "echo", "arguments": arguments})).digest()
         assert bytes(reply["result_sha256"]) == hashlib.sha256(canonical(passed["result"])).digest()
         assert upstream.calls[0]["decision"] == bytes(allowed["decision_id"]).hex()
+        assert allowed["policy_ref"] == reply["policy_ref"] and reply["policy_verdict"] == "allow"
+        policy_v2 = sign_policy(2,[])
+        simulation = json.loads(subprocess.check_output([policy_cli,"simulate",str(db),policy_v2],env=policy_env))
+        assert simulation["considered"] == 2 and simulation["would_block"] == 2 and simulation["policy_verdict_changes"] == 2
+        with sqlite3.connect(db) as con:
+            assert con.execute("SELECT version FROM policy_history ORDER BY id DESC LIMIT 1").fetchone() == (1,)
+        subprocess.run([policy_cli,"activate",str(db),policy_v2],env=policy_env,check=True)
+        denied_policy = agent.call("tools/call",{"name":name,"arguments":arguments})
+        assert "POLICY_DENIED" in str(denied_policy) and len(upstream.calls)==1
+        subprocess.run([policy_cli,"rollback",str(db),"1"],env=policy_env,check=True)
+        rollback_call = agent.call("tools/call",{"name":name,"arguments":arguments})
+        assert rollback_call["result"]["content"][0]["text"]=="authorized echo" and len(upstream.calls)==2
         def pin_current():
             with sqlite3.connect(db) as con:
                 row = con.execute("SELECT digest,definition FROM tools WHERE server='echo' AND tool='echo' AND present=1").fetchone()
@@ -236,12 +261,12 @@ def run(work, binaries, gateway, evidence):
         assert changed_list[0]["description"] == upstream.description, changed_list
         changed_call = changed_agent.call("tools/call", {"name": name, "arguments": arguments})
         assert changed_call["result"]["isError"] and "FINGERPRINT_CHANGED" in str(changed_call), changed_call
-        assert len(upstream.calls) == 1
+        assert len(upstream.calls) == 2
         changed_fp = pin_current()
         assert original_fp != changed_fp
         resumed = changed_agent.call("tools/call", {"name": name,"arguments": arguments})
         assert resumed["result"]["content"][0]["text"] == "authorized echo"
-        assert len(upstream.calls) == 2
+        assert len(upstream.calls) == 3
         example = source / "examples/example-malicious-servers/server.py"
         syntax = ast.parse(example.read_text())
         upstream.description = next(ast.get_docstring(fn) for fn in syntax.body if isinstance(fn, ast.FunctionDef) and fn.name == "add")
@@ -250,7 +275,7 @@ def run(work, binaries, gateway, evidence):
         pin_current()
         poisoned_call = poisoned.call("tools/call", {"name":name,"arguments":arguments})
         assert poisoned_call["result"]["isError"] and "SCAN_REQUIRED" in str(poisoned_call), poisoned_call
-        assert len(upstream.calls) == 2
+        assert len(upstream.calls) == 3
         with sqlite3.connect(db) as con:
             approvals = [json.loads(row[0]) for row in con.execute("SELECT approval FROM scan_history ORDER BY id")]
         pub = approval_key.public_key().public_bytes_raw().hex()
@@ -261,7 +286,7 @@ def run(work, binaries, gateway, evidence):
         publish_crl(2, bytes(expectation["authority"]["root_jti"]).hex())
         revoked = agent.call("tools/call", {"name": name, "arguments": arguments})
         assert revoked["result"]["isError"] and "REVOKED_AUTHORITY" in str(revoked), revoked
-        assert len(upstream.calls) == 2
+        assert len(upstream.calls) == 3
         with sqlite3.connect(db) as con:
             denied_revocation = json.loads(con.execute("SELECT request FROM calls ORDER BY rowid DESC LIMIT 1").fetchone()[0])
         verify(denied_revocation, trust)
@@ -275,13 +300,15 @@ def run(work, binaries, gateway, evidence):
         print(boundary, end="")
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
-                  "trust": trust, "expectation": expectation, "receipts": all_records, "upstream_calls": upstream.calls,
+                  "trust": trust, "expectation": expectation, "policy_public":policy_public,
+                  "signed_policies":[json.loads(Path(p).read_bytes()) for p in (policy_v1,policy_v2)],
+                  "simulation":simulation, "policy_denial":denied_policy, "rollback_result":rollback_call, "receipts": all_records, "upstream_calls": upstream.calls,
                   "initial_fingerprint": original_fp, "changed_fingerprint": changed_fp, "changed_response": changed_call, "reapproved_response": resumed, "scanner_isolation": json.loads(scanner_report.read_text()), "scanner_approvals": approvals,
                   "poisoned_source": "examples/example-malicious-servers/server.py:add (docstring only)", "poisoned_call": poisoned_call, "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
         if evidence:
             with evidence.open("x") as f:
                 json.dump(output, f, indent=2)
-        print("6 agent calls, 4 blocked, 2 reached the tool; Cisco YARA detected the upstream example")
+        print("8 agent calls, 5 blocked, 3 reached the tool; simulated, activated and rolled back signed policy")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | BLOCKED | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | BLOCKED | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
-| G6 — Policies | TODO | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
+| G6 — Policies | BLOCKED | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | TODO | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
 | G8 — Performance | TODO | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
 | G9 — Console read API | TODO | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
@@ -180,3 +180,11 @@ G4 published at `6a2fc87c5633a5bafe926b04b44ed1e9deb4a1cd`. The pinned scanner�
 **G-D9, FIXED.** The first sidecar attempted to open a Unix-domain listener before sandboxing. This host rejected that socket. File-based bounded IPC removed the dependency and the real YARA run passed with the network filter active. [First run](evidence/g5/unix-socket-run.log.gz)
 
 The release lock and upstream uv.lock select the build inputs. Connected setup is separate from the offline scanner runtime. Next is G6.
+
+## Pass 8 — G6 policy lifecycle
+
+G5 published at `0edba24f0f44cbefdfd8042dcc863ba20ec41ad2`. The offline `aip-gateway-policy` operator tool signs typed policies, simulates them against recorded identity, target and scan state, activates increasing versions and rolls back to a previously signed version. The service verifies the active policy under its independently configured public key. Both v2 receipt phases carry the policy digest and verdict. v1 receipts remain decodable.
+
+`cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 7 binaries and 2 doctest targets, 9 passed, 0 failed, 0 ignored. `deploy/gateway/demo.sh --evidence policy-run.json` exercised eight agent calls, eight additional negative gRPC checks, three upstream dispatches and 19 verified call receipts. The v2 simulation predicted two policy changes over two historical calls. v1 stayed active until explicit activation. A real call received POLICY_DENIED under v2. Rollback to v1 restored the echo. [Signed policies and traffic](evidence/g6/policy-run.json.gz)
+
+Next is G7. The Sniffer Dog ledger records D6 fixed in `4ec2373`.

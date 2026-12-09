@@ -114,6 +114,19 @@ pub struct ToolPolicy {
 pub enum Record {
     #[serde(rename = "vanian.gateway.request.v1")]
     Request(ToolCallRequestReceipt),
+    #[serde(rename = "vanian.gateway.request.v2")]
+    PolicyRequest {
+        #[serde(flatten)]
+        request: ToolCallRequestReceipt,
+        policy_verdict: Verdict,
+    },
+    #[serde(rename = "vanian.gateway.response.v2")]
+    PolicyResponse {
+        #[serde(flatten)]
+        response: ToolCallResponseReceipt,
+        policy_ref: Digest,
+        policy_verdict: Verdict,
+    },
     #[serde(rename = "vanian.gateway.response.v1")]
     Response(ToolCallResponseReceipt),
     #[serde(rename = "vanian.gateway.fingerprint.v1")]
@@ -157,8 +170,19 @@ impl ToolFingerprint {
 
 impl Record {
     fn validate(&self) -> Result<()> {
+        if let Self::PolicyRequest {
+            request,
+            policy_verdict,
+        } = self
+        {
+            if request.policy_ref.is_none()
+                || (request.verdict == Verdict::Allow && *policy_verdict != Verdict::Allow)
+            {
+                return Err(invalid("inconsistent signed policy decision"));
+            }
+        }
         let valid = match self {
-            Self::Request(r) => {
+            Self::Request(r) | Self::PolicyRequest { request: r, .. } => {
                 let identified = r.agent_id.as_deref().is_some_and(label)
                     && r.authorization_ref.is_some()
                     && r.server.is_some()
@@ -175,7 +199,7 @@ impl Record {
                         Verdict::Block => r.reason != Reason::Authorized,
                     }
             }
-            Self::Response(_) => true,
+            Self::Response(_) | Self::PolicyResponse { .. } => true,
             Self::Fingerprint(r) => label(&r.server) && label(&r.tool),
             Self::Approval(r) => {
                 label(&r.fingerprint.server)

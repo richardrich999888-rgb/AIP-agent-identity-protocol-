@@ -1,5 +1,5 @@
 use aip_crypto::{custody::Custodian, sha256, verify_ed25519};
-use aip_gateway::{DecisionId, Record, Verdict};
+use aip_gateway::{Record, Verdict};
 use aip_types::Signature;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -56,53 +56,74 @@ impl Store {
             db.execute_batch("BEGIN IMMEDIATE; ALTER TABLE tools ADD COLUMN scan BLOB; ALTER TABLE tools ADD COLUMN scan_verdict TEXT; COMMIT;")?;
         }
         db.execute_batch("CREATE TABLE IF NOT EXISTS scan_history(id INTEGER PRIMARY KEY,server TEXT NOT NULL,tool TEXT NOT NULL,approval BLOB NOT NULL) STRICT;")?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS policies(version INTEGER PRIMARY KEY,digest BLOB NOT NULL,signed BLOB NOT NULL) STRICT;
+            CREATE TABLE IF NOT EXISTS policy_history(id INTEGER PRIMARY KEY,version INTEGER NOT NULL) STRICT;")?;
+        if !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('calls') WHERE name='scan_clean')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            db.execute("ALTER TABLE calls ADD COLUMN scan_clean INTEGER", [])?;
+        }
         Ok(Self(Mutex::new(db)))
     }
 
     pub fn request(
         &self,
         mut request: aip_gateway::ToolCallRequestReceipt,
-        clean_only: bool,
+        policy_key: &[u8; 32],
         id: &str,
         key: &dyn Custodian,
     ) -> Fallible<aip_gateway::Reason> {
         use aip_gateway::Reason;
         let mut db = self.0.lock().map_err(|_| "evidence store unavailable")?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let signed_policy = crate::policy::active(&tx)?;
+        let (policy, digest) = crate::policy::verified(&signed_policy, policy_key)?;
+        let state: Option<(bool, Option<String>)> = tx
+            .query_row(
+                "SELECT changed,scan_verdict FROM tools WHERE server=? AND tool=? AND present=1",
+                params![request.server, request.tool],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let clean = state.as_ref().and_then(|(_, v)| v.as_deref()) == Some("clean");
+        let policy_verdict = crate::policy::evaluate(policy, &request, clean);
+        request.policy_ref = Some(digest);
         if request.verdict == Verdict::Allow {
-            let state: Option<(bool,Option<String>)> = tx
-                .query_row(
-                    "SELECT changed,scan_verdict FROM tools WHERE server=? AND tool=? AND present=1",
-                    params![request.server, request.tool],
-                    |row| Ok((row.get(0)?,row.get(1)?)),
-                )
-                .optional()?;
-            let decision = match state {
+            let reason = match state {
                 None => Some(Reason::UnknownTool),
                 Some((true, _)) => Some(Reason::FingerprintChanged),
-                Some((_, v)) if clean_only && v.as_deref() != Some("clean") => {
-                    Some(Reason::ScanRequired)
-                }
+                _ if policy.approved_clean_only && !clean => Some(Reason::ScanRequired),
+                _ if policy_verdict == Verdict::Block => Some(Reason::PolicyDenied),
                 _ => None,
             };
-            if let Some(reason) = decision {
+            if let Some(reason) = reason {
                 request.verdict = Verdict::Block;
                 request.reason = reason;
             }
         }
         let reason = request.reason;
-        let signed = SignedRecord::issue(Record::Request(request), id, key)?;
-        let Record::Request(r) = &signed.record else {
+        let signed = SignedRecord::issue(
+            Record::PolicyRequest {
+                request,
+                policy_verdict,
+            },
+            id,
+            key,
+        )?;
+        let Record::PolicyRequest { request: r, .. } = &signed.record else {
             return Err("invalid request record".into());
         };
         tx.execute(
-            "INSERT INTO calls (id,agent,server,allowed,request) VALUES (?1,?2,?3,?4,?5)",
+            "INSERT INTO calls(id,agent,server,allowed,request,scan_clean) VALUES(?,?,?,?,?,?)",
             params![
                 r.decision_id,
                 r.agent_id,
                 r.server,
                 r.verdict == Verdict::Allow,
-                serde_json::to_vec(&signed)?
+                serde_json::to_vec(&signed)?,
+                clean
             ],
         )?;
         tx.commit()?;
@@ -111,22 +132,42 @@ impl Store {
 
     pub fn response(
         &self,
-        id: DecisionId,
         agent: &str,
         server: &str,
-        signed: &SignedRecord,
+        response: aip_gateway::ToolCallResponseReceipt,
+        signer: &str,
+        key: &dyn Custodian,
     ) -> Fallible<()> {
-        let Record::Response(r) = &signed.record else {
-            return Err("expected response".into());
-        };
+        let id = response.decision_id;
+        let digest = response.result_sha256;
         let mut db = self.0.lock().map_err(|_| "evidence store unavailable")?;
-        let tx = db.transaction()?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let bytes: Vec<u8> = tx.query_row(
+            "SELECT request FROM calls WHERE id=? AND agent=? AND server=? AND allowed=1",
+            params![id, agent, server],
+            |r| r.get(0),
+        )?;
+        let call: SignedRecord = serde_json::from_slice(&bytes)?;
+        call.verify(signer, key.public_key())?;
+        let record = match call.record {
+            Record::PolicyRequest {
+                request,
+                policy_verdict,
+            } => Record::PolicyResponse {
+                response,
+                policy_verdict,
+                policy_ref: request.policy_ref.ok_or("missing policy reference")?,
+            },
+            Record::Request(_) => Record::Response(response),
+            _ => return Err("invalid stored request".into()),
+        };
+        let signed = SignedRecord::issue(record, signer, key)?;
         let affected=tx.execute("UPDATE calls SET response=?1,result_hash=?2 WHERE id=?3 AND agent=?4 AND server=?5 AND allowed=1 AND response IS NULL",
-          params![serde_json::to_vec(signed)?,r.result_sha256,id,agent,server])?;
+          params![serde_json::to_vec(&signed)?,digest,id,agent,server])?;
         if affected != 1 {
             let previous: Option<Vec<u8>>=tx.query_row("SELECT result_hash FROM calls WHERE id=?1 AND agent=?2 AND server=?3 AND allowed=1 AND response IS NOT NULL",
               params![id,agent,server],|row|row.get(0)).optional()?;
-            if previous.as_deref() != Some(r.result_sha256.as_slice()) {
+            if previous.as_deref() != Some(digest.as_slice()) {
                 return Err("unmatched or conflicting response".into());
             }
         }

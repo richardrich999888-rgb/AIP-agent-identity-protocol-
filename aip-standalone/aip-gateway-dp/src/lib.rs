@@ -3,6 +3,7 @@ pub mod wire {
 }
 pub mod authority;
 pub mod inventory;
+pub mod policy;
 pub mod scanner;
 pub mod store;
 mod strict_json;
@@ -19,7 +20,7 @@ use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-use store::{Fallible, SignedRecord, Store};
+use store::{Fallible, Store};
 use tonic::{Request, Response, Status};
 use wire::{ext_mcp_server::ExtMcp, *};
 
@@ -40,7 +41,7 @@ pub struct DecisionPoint {
     pub grants: Vec<Grant>,
     pub authority: authority::Authority,
     pub scanner: scanner::Scanner,
-    pub clean_only: bool,
+    pub policy_key: [u8; 32],
 }
 
 pub fn tool_scope(server: &str, tool: &str) -> String {
@@ -153,7 +154,7 @@ impl DecisionPoint {
         };
         let reason = self.store.request(
             r,
-            self.clean_only,
+            &self.policy_key,
             &self.trust.gateway_id,
             self.signer.as_ref(),
         )?;
@@ -215,12 +216,13 @@ impl DecisionPoint {
             result_sha256: sha256(&canonical_json_bytes(&result)),
             time_ms: now()?,
         };
-        let signed = SignedRecord::issue(
-            Record::Response(r),
+        self.store.response(
+            agent,
+            server,
+            r,
             &self.trust.gateway_id,
             self.signer.as_ref(),
         )?;
-        self.store.response(id, agent, server, &signed)?;
         Ok(McpResponseResult {
             result: Some(mcp_response_result::Result::Pass(Pass {})),
         })
