@@ -71,6 +71,8 @@ impl Store {
             tx.execute("INSERT INTO tools(server,tool,digest,definition,present) VALUES(?,?,?,?,1)
                 ON CONFLICT(server,tool) DO UPDATE SET
                 changed=(tools.changed OR (tools.approved IS NOT NULL AND tools.approved != excluded.digest)),
+                scan=CASE WHEN tools.definition=excluded.definition THEN tools.scan END,
+                scan_verdict=CASE WHEN tools.definition=excluded.definition THEN tools.scan_verdict END,
                 digest=excluded.digest,definition=excluded.definition,present=1", params![server,tool,digest,definition])?;
         }
         tx.execute(

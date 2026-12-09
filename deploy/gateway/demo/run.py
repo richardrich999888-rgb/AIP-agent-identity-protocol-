@@ -1,5 +1,6 @@
 """Run an independent, JWT-authenticated MCP agent against the pinned gateway."""
 import argparse
+import ast
 import base64
 import contextlib
 import hashlib
@@ -57,9 +58,14 @@ def start(stack, work, name, argv, env, listen):
                 process.kill()
                 process.wait()
     stack.callback(stop)
-    for _ in range(200):
+    for _ in range(600):
         if process.poll() is not None:
             raise RuntimeError((work / (name + ".log")).read_text()[-4000:])
+        if isinstance(listen, Path):
+            if listen.is_file():
+                return
+            time.sleep(.05)
+            continue
         try:
             with socket.create_connection(("127.0.0.1", listen), .15):
                 return
@@ -162,11 +168,20 @@ def run(work, binaries, gateway, evidence):
         threading.Thread(target=upstream.serve_forever, daemon=True).start()
         stack.callback(upstream.server_close)
         stack.callback(upstream.shutdown)
+        scanner_report = work / "isolation.json"
+        scanner_spool = work / "scans"
+        scanner_spool.mkdir(mode=0o700)
+        source = Path(os.environ["VANIAN_SCANNER_SOURCE"])
+        sidecar = Path(__file__).resolve().parents[1] / "scanner/sidecar.py"
+        start(stack, work, "scanner", [os.environ["VANIAN_SCANNER_PYTHON"], str(sidecar),
+              "--spool", str(scanner_spool), "--isolation-report", str(scanner_report)], os.environ, scanner_report)
+        approval_key = ed25519.Ed25519PrivateKey.generate()
         dp = port()
         db = work / "evidence.sqlite"
         dp_env = dict(os.environ, VANIAN_TRUST=str(trust_file), VANIAN_GRANTS=str(grants),
                       VANIAN_ISSUERS=str(work / "issuers.json"), VANIAN_CRL=str(work / "crl.json"),
                       VANIAN_DP_CERT=str(work / "dp.pem"), VANIAN_DP_TLS_KEY=str(work / "dp.key"), VANIAN_CLIENT_CA=str(work / "ca.pem"),
+                      VANIAN_APPROVER_KEY=approval_key.private_bytes_raw().hex(), VANIAN_SCANNER_SPOOL=str(scanner_spool),
                       VANIAN_DB=str(db), VANIAN_DP_ADDR=f"127.0.0.1:{dp}",
                       VANIAN_GATEWAY_KEY=(work / "keys/gateway.key").read_text())
         start(stack, work, "dp", [str(binaries / "aip-gateway-dp")], dp_env, dp)
@@ -227,6 +242,22 @@ def run(work, binaries, gateway, evidence):
         resumed = changed_agent.call("tools/call", {"name": name,"arguments": arguments})
         assert resumed["result"]["content"][0]["text"] == "authorized echo"
         assert len(upstream.calls) == 2
+        example = source / "examples/example-malicious-servers/server.py"
+        syntax = ast.parse(example.read_text())
+        upstream.description = next(ast.get_docstring(fn) for fn in syntax.body if isinstance(fn, ast.FunctionDef) and fn.name == "add")
+        poisoned = Agent(listen, token)
+        poisoned.discover()
+        pin_current()
+        poisoned_call = poisoned.call("tools/call", {"name":name,"arguments":arguments})
+        assert poisoned_call["result"]["isError"] and "SCAN_REQUIRED" in str(poisoned_call), poisoned_call
+        assert len(upstream.calls) == 2
+        with sqlite3.connect(db) as con:
+            approvals = [json.loads(row[0]) for row in con.execute("SELECT approval FROM scan_history ORDER BY id")]
+        pub = approval_key.public_key().public_bytes_raw().hex()
+        for approval in approvals:
+            verify(approval, {"gateway_id":pub,"gateway_public_key_hex":pub})
+        assert approvals[0]["record"]["body"]["verdict"] == "clean"
+        assert approvals[-1]["record"]["body"]["verdict"] == "findings" and approvals[-1]["record"]["body"]["rule_hits"]
         publish_crl(2, bytes(expectation["authority"]["root_jti"]).hex())
         revoked = agent.call("tools/call", {"name": name, "arguments": arguments})
         assert revoked["result"]["isError"] and "REVOKED_AUTHORITY" in str(revoked), revoked
@@ -245,11 +276,12 @@ def run(work, binaries, gateway, evidence):
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
                   "trust": trust, "expectation": expectation, "receipts": all_records, "upstream_calls": upstream.calls,
-                  "initial_fingerprint": original_fp, "changed_fingerprint": changed_fp, "changed_response": changed_call, "reapproved_response": resumed, "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
+                  "initial_fingerprint": original_fp, "changed_fingerprint": changed_fp, "changed_response": changed_call, "reapproved_response": resumed, "scanner_isolation": json.loads(scanner_report.read_text()), "scanner_approvals": approvals,
+                  "poisoned_source": "examples/example-malicious-servers/server.py:add (docstring only)", "poisoned_call": poisoned_call, "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
         if evidence:
             with evidence.open("x") as f:
                 json.dump(output, f, indent=2)
-        print("5 agent calls, 3 blocked, 2 reached the tool; silent change blocked until reapproval")
+        print("6 agent calls, 4 blocked, 2 reached the tool; Cisco YARA detected the upstream example")
 
 
 if __name__ == "__main__":

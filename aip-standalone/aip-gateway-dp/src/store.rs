@@ -46,12 +46,23 @@ impl Store {
             request BLOB NOT NULL, response BLOB, result_hash BLOB
           ) STRICT;",
         )?;
+        // Existing G4 databases already contain inventory and pins.
+        let has_scan: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('tools') WHERE name='scan')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !has_scan {
+            db.execute_batch("BEGIN IMMEDIATE; ALTER TABLE tools ADD COLUMN scan BLOB; ALTER TABLE tools ADD COLUMN scan_verdict TEXT; COMMIT;")?;
+        }
+        db.execute_batch("CREATE TABLE IF NOT EXISTS scan_history(id INTEGER PRIMARY KEY,server TEXT NOT NULL,tool TEXT NOT NULL,approval BLOB NOT NULL) STRICT;")?;
         Ok(Self(Mutex::new(db)))
     }
 
     pub fn request(
         &self,
         mut request: aip_gateway::ToolCallRequestReceipt,
+        clean_only: bool,
         id: &str,
         key: &dyn Custodian,
     ) -> Fallible<aip_gateway::Reason> {
@@ -59,20 +70,24 @@ impl Store {
         let mut db = self.0.lock().map_err(|_| "evidence store unavailable")?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if request.verdict == Verdict::Allow {
-            let state: Option<bool> = tx
+            let state: Option<(bool,Option<String>)> = tx
                 .query_row(
-                    "SELECT changed FROM tools WHERE server=? AND tool=? AND present=1",
+                    "SELECT changed,scan_verdict FROM tools WHERE server=? AND tool=? AND present=1",
                     params![request.server, request.tool],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?,row.get(1)?)),
                 )
                 .optional()?;
-            if state != Some(false) {
+            let decision = match state {
+                None => Some(Reason::UnknownTool),
+                Some((true, _)) => Some(Reason::FingerprintChanged),
+                Some((_, v)) if clean_only && v.as_deref() != Some("clean") => {
+                    Some(Reason::ScanRequired)
+                }
+                _ => None,
+            };
+            if let Some(reason) = decision {
                 request.verdict = Verdict::Block;
-                request.reason = if state == Some(true) {
-                    Reason::FingerprintChanged
-                } else {
-                    Reason::UnknownTool
-                };
+                request.reason = reason;
             }
         }
         let reason = request.reason;

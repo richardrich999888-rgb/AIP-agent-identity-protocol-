@@ -42,6 +42,18 @@ async fn main() -> Fallible<()> {
             "VANIAN_CLIENT_CA",
         )?)?));
     let server = DecisionPoint {
+        scanner: {
+            let key = public_key(&env::var("VANIAN_APPROVER_KEY")?)?;
+            let public = public_key_from_private(&key)?;
+            aip_gateway_dp::scanner::Scanner {
+                spool: env::var("VANIAN_SCANNER_SPOOL")?.into(),
+                approver: hex::encode(public),
+                signer: Box::new(InMemoryCustodian::new(&key, &public)?),
+            }
+        },
+        clean_only: env::var("VANIAN_APPROVED_CLEAN_ONLY")
+            .unwrap_or_else(|_| "true".into())
+            .parse()?,
         authority,
         signer: Box::new(InMemoryCustodian::new(&key, &public)?),
         store: Arc::new(Store::open(Path::new(&env::var("VANIAN_DB")?))?),

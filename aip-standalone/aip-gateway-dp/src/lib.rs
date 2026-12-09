@@ -3,6 +3,7 @@ pub mod wire {
 }
 pub mod authority;
 pub mod inventory;
+pub mod scanner;
 pub mod store;
 mod strict_json;
 
@@ -38,6 +39,8 @@ pub struct DecisionPoint {
     pub signer: Box<dyn Custodian>,
     pub grants: Vec<Grant>,
     pub authority: authority::Authority,
+    pub scanner: scanner::Scanner,
+    pub clean_only: bool,
 }
 
 pub fn tool_scope(server: &str, tool: &str) -> String {
@@ -148,9 +151,12 @@ impl DecisionPoint {
             }
             Err(reason) => reason,
         };
-        let reason = self
-            .store
-            .request(r, &self.trust.gateway_id, self.signer.as_ref())?;
+        let reason = self.store.request(
+            r,
+            self.clean_only,
+            &self.trust.gateway_id,
+            self.signer.as_ref(),
+        )?;
         use mcp_request_result::Result as Outcome;
         if reason != Reason::Authorized {
             return Ok(McpRequestResult {
@@ -181,6 +187,10 @@ impl DecisionPoint {
         if msg.method == "tools/list" {
             self.store
                 .observe_list(&msg.service_names, &msg.mcp_response)?;
+            let [server] = msg.service_names.as_slice() else {
+                return Err("ambiguous list".into());
+            };
+            self.scanner.scan_new(&self.store, server, now()?)?;
             return Ok(McpResponseResult {
                 result: Some(mcp_response_result::Result::Pass(Pass {})),
             });

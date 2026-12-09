@@ -9,7 +9,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G2 — Smallest end-to-end | BLOCKED | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | BLOCKED | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
-| G5 — Scanner approval | TODO | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
+| G5 — Scanner approval | BLOCKED | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | TODO | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | TODO | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
 | G8 — Performance | TODO | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
@@ -170,3 +170,13 @@ G3 published at `27b6aab22cc1d261eda5427570521b5bdf1fb723`. The inventory consum
 `cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 6 binaries and 2 doctest targets, 9 passed, 0 failed, 0 ignored. `deploy/gateway/demo.sh --evidence silent-change.json` exercised five agent calls, eight direct hook boundary cases and a client-certificate check. The tool changed from fingerprint `169528abfe697a8b8b5d384bbd61994c134314bad5a9ce3c9c98d0f8527c516d` to `e1167816b3dab9f1d1dc4224ab257f512f2b6e8268a217139f0391e787167ccd`. Its changed call was denied before upstream dispatch. Reapproval restored the call. All 15 stored receipts verified. [Traffic and signatures](evidence/g4/silent-change.json)
 
 The hosted workspace gate follows on the published head. Next is G5.
+
+## Pass 7 — G5 scanner approval
+
+G4 published at `6a2fc87c5633a5bafe926b04b44ed1e9deb4a1cd`. The pinned scanner’s own YaraAnalyzer loads its packaged rules. A separate Linux process applies seccomp before importing the scanner. Four independent IPv4/IPv6 TCP/UDP socket probes each failed with EPERM. Scans use a private filesystem queue. The scanner receives tool definitions only. The approval signer checks the scanner revision and the exact submitted definition hash. The database attaches the signed verdict only if the same definition is still current.
+
+`deploy/gateway/demo.sh --evidence yara-only.json` ran six agent calls. Two reached the tool and four were blocked. The initial clean tool had no rule hits. The poisoned description came from the add function’s docstring at the pinned upstream. The harness read it as inert text. It verified each approval signature and exercised the approved-clean option. [Outputs, isolation probes and rule IDs](evidence/g5/yara-only.json)
+
+**G-D9, FIXED.** The first sidecar attempted to open a Unix-domain listener before sandboxing. This host rejected that socket. File-based bounded IPC removed the dependency and the real YARA run passed with the network filter active. [First run](evidence/g5/unix-socket-run.log.gz)
+
+The release lock and upstream uv.lock select the build inputs. Connected setup is separate from the offline scanner runtime. Next is G6.
