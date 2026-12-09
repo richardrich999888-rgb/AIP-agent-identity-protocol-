@@ -4,7 +4,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 
 | Task | Status | Acceptance |
 | --- | --- | --- |
-| G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
+| G0 — Read and pin | BLOCKED | Pins, source notes, notices and CycloneDX reports verified. G-D7 remains open on the enabled host probe. |
 | G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | DONE | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | DONE | Bind real AIP authority to verified identity. All six failure cases close. |
@@ -306,3 +306,31 @@ The GitHub test merge at `ceff12544857a89d1eae82482465234acd99c31f` combines gat
 On the source branch after the dependency repair, `cargo test --workspace --locked --no-fail-fast` completed 310 test binaries and 56 doctest targets locally: 3,469 passed / 1 failed / 10 ignored. All 15 SoftHSM2 tests passed with the pass-2 real Debian module and PATH wrapper. The remaining failure was the already recorded G-D4: this runner denied BPF load with EPERM before the kernel verifier evaluated the test. The local run used `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0`. [Complete source-branch output](evidence/g0-security/source-workspace-local.log.gz)
 
 The evidence commits `9300ab5` and `bb3ddbc` preserved the executable source tested above. The following native run checks the published head under its own commit identifier and the PR workspace gate continues to check the merge. Reproduce on native Linux using the commands in `.github/workflows/vanian-gateway.yml`.
+
+
+## Final exact-source qualification
+
+Gateway implementation and qualification workflow: `29137cefd7b952be2da5f52033f7ab265bb3e151`. Console: `3ad67a78929b9a2a11a7c476f0a5fbd425bb2e31`. The final ledger and artifact commit can be identified with `git log -1 --format=%H -- docs/gateway/evidence/qualified-source`.
+
+| Tested checkout | Commands | Test binaries / doctest targets | Passed / failed / ignored |
+| --- | --- | ---: | ---: |
+| Exact gateway head, native Linux | `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `bash validation/ci/with_cgroup.sh cargo test --workspace --locked --no-fail-fast` | 310 / 56 | 3470 / 0 / 10 |
+| PR test merge, debug | Same formatting, Clippy and debug workspace gate | 317 / 57 | 3525 / 0 / 10 |
+| PR test merge, release | `bash validation/ci/with_cgroup.sh cargo test --workspace --release --locked --no-fail-fast` | 317 / 57 | 3527 / 0 / 8 |
+
+The native runner exercised the BPF assertion that failed on the constrained local host. [Exact-head job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122/job/148083628118) · [Full exact-head log](evidence/qualified-source/workspace.zip) · [PR merge job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758105/job/148083627867)
+
+The [real MCP and console run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758122) passed. All seven screens displayed gateway data. The contract checked 16 decisions, 19 receipts, one server, one tool, one agent, one inventory entry, two policy versions and 13 blocked-call alerts. The reader rejected signature corruption.
+
+After verifying the downloaded native archive digest, `python3 -I integrations/moat/verify_seal.py <unpacked-directory>` verified all 4 entries. `aip-moat verify --gateway <unpacked-directory>/gateway-bundle.json --anchors-from <unpacked-directory>/anchors` authenticated 17 requests and 3 responses, with 0 unanswered allows, 1 payload digest mismatch and 1 independently matched unauthorized direct connection (peer `127.0.0.1:36408`). Ordinary AIP reconciliation returned CannotProve. [Offline-verifiable native bundle](evidence/qualified-source/native.zip)
+
+| Final native benchmark at 100 calls/s | Scheduled-to-reply p50 | Scheduled-to-reply p99 | Completed calls/s |
+| --- | ---: | ---: | ---: |
+| Without hook | 0.980 ms | 1.320 ms | 100.30 |
+| With hook | 2.342 ms | 3.350 ms | 100.26 |
+
+On the four-CPU Intel Xeon 6975P-C runner, `deploy/gateway/demo.sh --benchmark "$RUNNER_TEMP/benchmark.json"` measured 600 calls per configuration plus warmup. Added p99 was **2.030 ms**. In-process CheckRequest p50/p99 was **0.495 / 0.786 ms**. The pooled three-trial shared-host measurement in pass 13 missed the target at **59.474 ms added p99**. [Native raw samples](evidence/qualified-source/benchmark.zip)
+
+The retained source-workspace, native and benchmark ZIP digests respectively were `5f06e5543446aafdef105837dabbae9b0e38d0441dcb8a23e68ef3ca51d37ad4`, `414ca667e438f17196308f79976f6ad8d252805570eb774bc9668f5779e7c1b0` and `9ea48afcef774616629274aec9ce648373a18f63032d66c05b72ae6119751683`. Each matched its GitHub artifact before analysis.
+
+The final SARIF still contains exactly four HIGH findings on the historical enabled probe render: KSV-0009, KSV-0010, KSV-0118 and KSV-0121. Its SHA-256 matches the current chart's enabled render as recorded in pass 12. Dependency audit and secret scanning passed. G-D7 remains open and G0 remains BLOCKED. G1 through G9 are DONE. No new defect was observed in this qualification. [Final Security workflow](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758117)
