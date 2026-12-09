@@ -38,6 +38,7 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+          CREATE TABLE IF NOT EXISTS tools(server TEXT NOT NULL,tool TEXT NOT NULL,digest BLOB NOT NULL,definition BLOB NOT NULL,present INTEGER NOT NULL,approved BLOB,changed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(server,tool)) STRICT;
           CREATE TABLE IF NOT EXISTS crl (issuer TEXT,version INTEGER,seq INTEGER NOT NULL,digest BLOB NOT NULL,PRIMARY KEY(issuer,version)) STRICT;
           CREATE TABLE IF NOT EXISTS revoked (jti BLOB PRIMARY KEY NOT NULL) STRICT;
           CREATE TABLE IF NOT EXISTS calls (
@@ -48,22 +49,49 @@ impl Store {
         Ok(Self(Mutex::new(db)))
     }
 
-    pub fn request(&self, signed: &SignedRecord) -> Fallible<()> {
+    pub fn request(
+        &self,
+        mut request: aip_gateway::ToolCallRequestReceipt,
+        id: &str,
+        key: &dyn Custodian,
+    ) -> Fallible<aip_gateway::Reason> {
+        use aip_gateway::Reason;
+        let mut db = self.0.lock().map_err(|_| "evidence store unavailable")?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if request.verdict == Verdict::Allow {
+            let state: Option<bool> = tx
+                .query_row(
+                    "SELECT changed FROM tools WHERE server=? AND tool=? AND present=1",
+                    params![request.server, request.tool],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if state != Some(false) {
+                request.verdict = Verdict::Block;
+                request.reason = if state == Some(true) {
+                    Reason::FingerprintChanged
+                } else {
+                    Reason::UnknownTool
+                };
+            }
+        }
+        let reason = request.reason;
+        let signed = SignedRecord::issue(Record::Request(request), id, key)?;
         let Record::Request(r) = &signed.record else {
-            return Err("expected request".into());
+            return Err("invalid request record".into());
         };
-        let db = self.0.lock().map_err(|_| "evidence store unavailable")?;
-        db.execute(
+        tx.execute(
             "INSERT INTO calls (id,agent,server,allowed,request) VALUES (?1,?2,?3,?4,?5)",
             params![
                 r.decision_id,
                 r.agent_id,
                 r.server,
                 r.verdict == Verdict::Allow,
-                serde_json::to_vec(signed)?
+                serde_json::to_vec(&signed)?
             ],
         )?;
-        Ok(())
+        tx.commit()?;
+        Ok(reason)
     }
 
     pub fn response(

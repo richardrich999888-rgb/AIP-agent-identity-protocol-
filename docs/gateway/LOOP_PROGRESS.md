@@ -8,7 +8,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | BLOCKED | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
-| G4 — Inventory and fingerprints | TODO | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
+| G4 — Inventory and fingerprints | BLOCKED | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | TODO | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | TODO | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | TODO | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
@@ -162,3 +162,11 @@ The decision point requires a client certificate issued by its private gateway C
 `deploy/gateway/demo.sh --evidence authorization.json` ran three real agent calls, four independently verified call receipts, eight negative gRPC cases and one missing-client-certificate check. The real agent was admitted once. A signed root revocation blocked its subsequent call. An identity header alone failed. [Public outputs](evidence/g3/authorization.json)
 
 `cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` passed locally. The existing PR workspace and real-service jobs gate the published revision. Next is G4.
+
+## Pass 6 — G4 passive inventory
+
+G3 published at `27b6aab22cc1d261eda5427570521b5bdf1fb723`. The inventory consumes complete single-server `tools/list` responses on the authenticated hook. Ambiguous or incomplete listings invalidate the affected inventory. Checks use the last observed snapshot. A change that has never been listed is outside the sensor’s coverage. A changed pin stays blocked even if the old description reappears.
+
+`cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 6 binaries and 2 doctest targets, 9 passed, 0 failed, 0 ignored. `deploy/gateway/demo.sh --evidence silent-change.json` exercised five agent calls, eight direct hook boundary cases and a client-certificate check. The tool changed from fingerprint `169528abfe697a8b8b5d384bbd61994c134314bad5a9ce3c9c98d0f8527c516d` to `e1167816b3dab9f1d1dc4224ab257f512f2b6e8268a217139f0391e787167ccd`. Its changed call was denied before upstream dispatch. Reapproval restored the call. All 15 stored receipts verified. [Traffic and signatures](evidence/g4/silent-change.json)
+
+The hosted workspace gate follows on the published head. Next is G5.

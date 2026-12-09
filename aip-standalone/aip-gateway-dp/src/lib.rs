@@ -2,6 +2,7 @@ pub mod wire {
     tonic::include_proto!("agentgateway.dev.ext_mcp");
 }
 pub mod authority;
+pub mod inventory;
 pub mod store;
 mod strict_json;
 
@@ -147,13 +148,9 @@ impl DecisionPoint {
             }
             Err(reason) => reason,
         };
-        let reason = r.reason;
-        let signed = SignedRecord::issue(
-            Record::Request(r),
-            &self.trust.gateway_id,
-            self.signer.as_ref(),
-        )?;
-        self.store.request(&signed)?;
+        let reason = self
+            .store
+            .request(r, &self.trust.gateway_id, self.signer.as_ref())?;
         use mcp_request_result::Result as Outcome;
         if reason != Reason::Authorized {
             return Ok(McpRequestResult {
@@ -181,6 +178,13 @@ impl DecisionPoint {
     }
 
     fn response(&self, msg: McpResponse) -> Fallible<McpResponseResult> {
+        if msg.method == "tools/list" {
+            self.store
+                .observe_list(&msg.service_names, &msg.mcp_response)?;
+            return Ok(McpResponseResult {
+                result: Some(mcp_response_result::Result::Pass(Pass {})),
+            });
+        }
         if msg.method != "tools/call" || msg.mcp_response.len() > MAX_RESULT {
             return Err("invalid response boundary".into());
         }

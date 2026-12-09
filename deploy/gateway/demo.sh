@@ -20,6 +20,6 @@ if ! "$python" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import
   python="$cache/python/bin/python"
   "$python" -m pip install -q 'cryptography==46.0.6'
 fi
-cargo build --locked -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --example check_boundary
+cargo build --locked -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --bin aip-gateway-pin --example check_boundary
 target_dir=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 exec "$python" deploy/gateway/demo/run.py --bin-dir "$target_dir/debug" --agentgateway "$gateway" "$@"

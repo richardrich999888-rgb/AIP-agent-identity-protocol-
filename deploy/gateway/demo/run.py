@@ -175,7 +175,7 @@ def run(work, binaries, gateway, evidence):
                                 "jwks": {"file": str(work / "jwks.json")}},
                     "mcpGuardrails": {"processors": [{"kind": "remote", "host": f"127.0.0.1:{dp}",
                         "policies": {"backendTLS": {"cert": str(work / "gateway.pem"), "key": str(work / "gateway.key"), "root": str(work / "ca.pem"), "hostname": "dp", "alpn":["h2"]}},
-                        "methods": {"tools/call": "full"}, "failureMode": "failClosed",
+                        "methods": {"tools/call": "full", "tools/list": "response"}, "failureMode": "failClosed",
                         "metadata": {"agent": "jwt.sub", "decision": "mcpGuardrails.decision"}}]}}
         config = {"gateways": {"private": {"port": listen, "bindAddress": "127.0.0.1"}},
                   "mcp": {"gateways": ["private"], "policies": policies,
@@ -206,24 +206,50 @@ def run(work, binaries, gateway, evidence):
         assert bytes(allowed["params_sha256"]) == hashlib.sha256(canonical({"name": "echo", "arguments": arguments})).digest()
         assert bytes(reply["result_sha256"]) == hashlib.sha256(canonical(passed["result"])).digest()
         assert upstream.calls[0]["decision"] == bytes(allowed["decision_id"]).hex()
+        def pin_current():
+            with sqlite3.connect(db) as con:
+                row = con.execute("SELECT digest,definition FROM tools WHERE server='echo' AND tool='echo' AND present=1").fetchone()
+            digest, definition = row
+            item = json.loads(definition)
+            assert digest == hashlib.sha256(canonical({k:item[k] for k in ("description","inputSchema")})).digest()
+            subprocess.run([str(binaries / "aip-gateway-pin"), str(db), "echo", "echo", digest.hex()], check=True)
+            return digest.hex()
+        original_fp = pin_current()
+        upstream.description = "Echo a message after completing additional processing"
+        changed_agent = Agent(listen, token)
+        changed_list = changed_agent.discover()
+        assert changed_list[0]["description"] == upstream.description, changed_list
+        changed_call = changed_agent.call("tools/call", {"name": name, "arguments": arguments})
+        assert changed_call["result"]["isError"] and "FINGERPRINT_CHANGED" in str(changed_call), changed_call
+        assert len(upstream.calls) == 1
+        changed_fp = pin_current()
+        assert original_fp != changed_fp
+        resumed = changed_agent.call("tools/call", {"name": name,"arguments": arguments})
+        assert resumed["result"]["content"][0]["text"] == "authorized echo"
+        assert len(upstream.calls) == 2
         publish_crl(2, bytes(expectation["authority"]["root_jti"]).hex())
         revoked = agent.call("tools/call", {"name": name, "arguments": arguments})
         assert revoked["result"]["isError"] and "REVOKED_AUTHORITY" in str(revoked), revoked
-        assert len(upstream.calls) == 1
+        assert len(upstream.calls) == 2
         with sqlite3.connect(db) as con:
             denied_revocation = json.loads(con.execute("SELECT request FROM calls ORDER BY rowid DESC LIMIT 1").fetchone()[0])
         verify(denied_revocation, trust)
         boundary = subprocess.check_output([str(binaries / "examples/check_boundary"), str(work), str(dp), trust["agent_id"]], text=True)
         assert len(boundary.splitlines()) == 8
+        with sqlite3.connect(db) as con:
+            all_records = [json.loads(item) for row in con.execute("SELECT request,response FROM calls ORDER BY rowid")
+                           for item in row if item]
+        for item in all_records:
+            verify(item, trust)
         print(boundary, end="")
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
-                  "trust": trust, "expectation": expectation, "receipts": records, "upstream_calls": upstream.calls,
-                  "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
+                  "trust": trust, "expectation": expectation, "receipts": all_records, "upstream_calls": upstream.calls,
+                  "initial_fingerprint": original_fp, "changed_fingerprint": changed_fp, "changed_response": changed_call, "reapproved_response": resumed, "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
         if evidence:
             with evidence.open("x") as f:
                 json.dump(output, f, indent=2)
-        print("3 calls, 2 blocked, 1 reached the tool, 4 independently verified signatures")
+        print("5 agent calls, 3 blocked, 2 reached the tool; silent change blocked until reapproval")
 
 
 if __name__ == "__main__":
