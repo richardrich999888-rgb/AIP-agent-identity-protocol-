@@ -1,0 +1,635 @@
+{
+  "reviewed": "2026-12-09",
+  "pins": [
+    {
+      "repo": "0x4D31/galah",
+      "commit": "8f77b85e892731cf1402963d8121c79fef0e59c7",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I16 deception (LLM honeypot)"
+    },
+    {
+      "repo": "a2aproject/a2a-inspector",
+      "commit": "febbdddc442dec393597fb6583f5ad70b3cb4210",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I16 A2A governance"
+    },
+    {
+      "repo": "Agent-Threat-Rule/agent-threat-rules",
+      "commit": "9e5792e5800d2f22b163e79e55c8e346ee908d75",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "aaf963e77675bc977a3d059b8a2604e7f9fe527b03f005c45df80c1195c92598",
+      "notes": "I6 detection content (rules imported unchanged) data/ holds third-party benchmark corpora with 78 separate LICENSE.md files; only rules are imported, each dataset licence is checked before any use."
+    },
+    {
+      "repo": "agentgateway/agentgateway",
+      "commit": "dffe42ab7be6017813aa34d1e4c801f18e0835e2",
+      "use": "image",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "3b1ee5b1e14fda40515c18ec2f0796d632e65a20b2aca8f017c654bc26ca77bd",
+      "notes": "gateway; the deployed image is pinned by digest in deploy/gateway/compose.json (v1.8.1); this commit is the source-review reference"
+    },
+    {
+      "repo": "AgentOps-AI/tokencost",
+      "commit": "e7f7c1928084af55bb4955102327982401ed8649",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "e0f2effc20fa520867b2f83f9ccd97793a86c152ba950551efb91559b3eafb45",
+      "notes": "I9 token price tables"
+    },
+    {
+      "repo": "AI4Bharat/IndicBERT",
+      "commit": "4890441925986d4523aa1c8fe01c6dfa06abe7cd",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "383258420065a19d9fef0daf00d10792d3f8a5ccf783d94a91f5d6755386615b",
+      "notes": "I5 intent classification; fine-tune needs owner approval"
+    },
+    {
+      "repo": "AI4Bharat/IndicLID",
+      "commit": "e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8",
+      "use": "library",
+      "spdx": "MIT",
+      "statement_path": "README.md",
+      "statement": "The IndicLID code (and models) are released under the MIT License.",
+      "notes": "I3 language identification No LICENSE file at this commit; the licence is the README statement, copied with the commit to third_party/licences/IndicLID.txt."
+    },
+    {
+      "repo": "AI4Bharat/IndicTrans2",
+      "commit": "4f08e39cc6bf13cd62e2445dc725f22bff1a9219",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "383258420065a19d9fef0daf00d10792d3f8a5ccf783d94a91f5d6755386615b",
+      "notes": "I3 translation"
+    },
+    {
+      "repo": "AI4Bharat/IndicXlit",
+      "commit": "802803ee0afc7a8703815bb3eb79f99f061797a1",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "763144522d0515acd475f496d0e0df4e44030688a432e7a21fe46e8a4501188b",
+      "notes": "I3 transliteration"
+    },
+    {
+      "repo": "anthropic-experimental/sandbox-runtime",
+      "commit": "0bbebed0aa9a8e628dc4df8bc30293550a1988eb",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "1210bc93eb85dd786c33192d5bcb7153a93922fa99fbc1512af6a7199cb41080",
+      "notes": "I15 agent sandboxing"
+    },
+    {
+      "repo": "anthropics/honeytokens",
+      "commit": "0d5f487b015e1bda2c2cf1b226384908334f43a0",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "I16 deception"
+    },
+    {
+      "repo": "apache/superset",
+      "commit": "1edcd9743f9d14ddb04283263b02b143193c8d62",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE.txt",
+      "licence_sha256": "ff254eb676d6ed2b36f26a74e7c50411cd57e11823f3e91004ffe48fcfd273cf",
+      "notes": "I17 computed screens NOTICE retained."
+    },
+    {
+      "repo": "Atomburstofficial/geiger",
+      "commit": "f8b8edbdbd18c3714022a2f5f84707f78a03006f",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "6d19421409e9b5792a20674c5021040efa09a63fe78640938ac2caf7c206a5cd",
+      "notes": "I16 scanning"
+    },
+    {
+      "repo": "Azure/PyRIT",
+      "commit": "bec7cb5d6089481d75fb8df143793de3da6905f5",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "notes": "I11 red teaming"
+    },
+    {
+      "repo": "cfgaudit/cfgaudit",
+      "commit": "f76fd2f523a36fbddbaa4c050d15d064b82d7569",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "07ece090d649f1349bfbe9d4092585f8e58303dab0623dd7c679bb1b41a27724",
+      "notes": "I16 config scanning"
+    },
+    {
+      "repo": "cisco-ai-defense/a2a-scanner",
+      "commit": "3d0ef5eeb941b948b0d0983741ece66dd490c609",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I16 A2A governance"
+    },
+    {
+      "repo": "cisco-ai-defense/aibom",
+      "commit": "93ea541da490cc81394efa536fec9ab4de5c3e1e",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "notes": "I14 discovery"
+    },
+    {
+      "repo": "cisco-ai-defense/mcp-scanner",
+      "commit": "d755830b5c1d707ab8cec01322f0f42819278a34",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "gateway G5 scanner sidecar (already pinned in deploy/gateway/compose.json)"
+    },
+    {
+      "repo": "cisco-ai-defense/model-provenance-kit",
+      "commit": "751c96ad59ed9254740d9b8f0a74fe0352bc1a2b",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I10 model protection"
+    },
+    {
+      "repo": "comet-ml/opik",
+      "commit": "a9184e21cbfda8bf3e0e3f9a0bdc1c8c6fa979b6",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "0236cf0195e033d15c120e610d44943e8e478ffed5d60fbba1b5a6b96e778a47",
+      "notes": "I8 conversations and behaviour"
+    },
+    {
+      "repo": "dfir-iris/iris-web",
+      "commit": "37c5521ac009bd018a2fac7bc01d70735d130c6c",
+      "use": "service",
+      "spdx": "LGPL-3.0-only",
+      "licence_path": "LICENSE.txt",
+      "licence_sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "notes": "I7 alternative, built only if Vigil fails; LGPL: separate service, never linked LGPL-3.0: separate service only, never linked; not built unless Vigil fails (I7)."
+    },
+    {
+      "repo": "eunomia-bpf/agentsight",
+      "commit": "23cb283e46260e5aef9f8dc1d197f4b23d8ca2ed",
+      "use": "reference",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "6e717eac56fc03070c8d186d95b0f22994016eb69ee0af243194ad8c3ce84c0b",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "garagon/aguara",
+      "commit": "f00279b72ca83c16cca94a2445fbef2267647e1b",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "3253e1c39e0d3d27552e478b743d5d41fa550ce3700946c81c4484c21fe10094",
+      "notes": "I16 scanning"
+    },
+    {
+      "repo": "getprobo/probo",
+      "commit": "0c96122365d23ba87297907352e040f494792309",
+      "use": "service",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "5fbcf37a8a4f3aa68972e83bd4e6676ec612ab4d0c2a27903c35071392d2aec7",
+      "notes": "I13 compliance"
+    },
+    {
+      "repo": "GoogleCloudPlatform/activation-model-scanner",
+      "commit": "cd5afc001301ef82ad6cbec231569a393c68aa54",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "183067f8ce9ef0214cd381fd55b6d4d6efc9781d3328c50127f04a5bc041554c",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "harshgupta2125/Indpy",
+      "commit": "132553c97c8c0813058c23b75aab54483177b7ca",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "5f562f88082ce69a42aaea41e127d855319febb71724ea968f4fbb70ef5a3768",
+      "notes": "I2 Indian identifiers Only indpy/ (5 files) is used. The repository also commits a Python venv/ (2,266 files) whose packages carry GPL-2.0, GPL-3.0, LGPL-3.0 and AGPL-3.0 licence files; venv/ is excluded."
+    },
+    {
+      "repo": "hiepler/euconform",
+      "commit": "b4d02b76843cf55e901133097662e34045c0a737",
+      "use": "reference",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "65335056589f359541effd2ed28c7ac4ca21695b2a211d329cdf472e74a698e3",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "IBM/compliance-trestle",
+      "commit": "a3d3537850e8f4327f718633690a30727f8daad8",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c98ecc8ef79e7a1a14a0767e3321b681dd25f9307625724f2b299f5e75e99520",
+      "notes": "I13 OSCAL"
+    },
+    {
+      "repo": "isartor-ai/Isartor",
+      "commit": "f830051d1804345b6712efc170d48c6dfea3820c",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "keycloak/keycloak",
+      "commit": "f8cddc3096b0661347bbf3c41dab1b21857c6373",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE.txt",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "I12 identity"
+    },
+    {
+      "repo": "killbill/killbill",
+      "commit": "e891cf3acf31b7aab9da27c1a8742b3246beda02",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "notes": "I12 billing (test plans only)"
+    },
+    {
+      "repo": "kubernetes-sigs/agent-sandbox",
+      "commit": "e7b66b3f18ed09120684ba6aa95ec5c4f89ad8e1",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "MarquezProject/marquez",
+      "commit": "180f37b22387146187af1ef0279e3ee1d1ccd789",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "marras0914/cordon",
+      "commit": "efec05496fa5b18561ff50e109bab8b4ae38704a",
+      "use": "reference",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "03919b455f0fa673293b345c76679332199cc053eca0e924529c1d7c9a7a253f",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "meta-llama/PurpleLlama",
+      "commit": "ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9",
+      "use": "subtree",
+      "spdx": "MIT",
+      "licence_path": "LlamaFirewall/LICENSE",
+      "licence_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "notes": "I4 runtime protection, LlamaFirewall/ only Repository root LICENSE is the Llama 3.2 Community License Agreement (sha256 8cc15535a8a34b41888f644b339a1a9eb428af793a4f5e24df58a3e5b1487d74); only LlamaFirewall/ (MIT) may be copied. Llama-Guard*/ and Llama-Prompt-Guard-2/ weights and code are never used."
+    },
+    {
+      "repo": "microsoft/agent-governance-toolkit",
+      "commit": "2a3d2529f5ab5584dca18af397f9ef13b1dee27e",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "7df20dcdf9197e9945c14858d41c60f11b52b93e5b69e2b63416b874d598d322",
+      "notes": "I13 AI governance Contains enterprise folders (agent-governance-python/agent-compliance/docs/enterprise, agent-governance-typescript/agent-os-vscode/src/enterprise); excluded by licence rule 3. NOTICE retained."
+    },
+    {
+      "repo": "microsoft/presidio",
+      "commit": "b8b8a41f943e05f773db78de16f83c4589186c2d",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "f3e86ee59a49bcfb0d9a9547484d55224ea7b2d04f95b1947b4d18d17f6de535",
+      "notes": "I1 and I2 PII recognisers NOTICE retained."
+    },
+    {
+      "repo": "microsoft/wassette",
+      "commit": "8ad5d16147f4514cf9b3f03a2559e68abceb6adc",
+      "use": "service",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "fd532481d828e13a0b13ccb598e02338a3617740675a862ee6bdc1541b68e93d",
+      "notes": "I15 agent sandboxing NOTICE retained."
+    },
+    {
+      "repo": "mmaitre314/picklescan",
+      "commit": "5e7ab22cb5bc59c4276820df5153829db4c751e8",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "1418146b5f7b837d0a7c24906a272f2f6adb68ebb258e97560ec91ae663ff38a",
+      "notes": "I10 model protection NOTICE.txt carries the PSF-2.0 licence for incorporated Python 3.13 material; retained."
+    },
+    {
+      "repo": "n0tduck1e/theharbinger",
+      "commit": "375d25e17550729d4262b2447e2504d1548558a8",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "3ba5f7d7094645861da5d37eb68771ef474aefc97a0f5aab69e3ca018a6b1b99",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "Nova-Hunting/nova-framework",
+      "commit": "b91d2119e487f14f0628365d01a5369eadbba37b",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENCE",
+      "licence_sha256": "7163b71e8714b06206a3f3e010e6464989b4033553b0e2684c7d401f35a2c17c",
+      "notes": "I6 detection content"
+    },
+    {
+      "repo": "NVIDIA-NeMo/Guardrails",
+      "commit": "97ba4c16302735c78ac2acd48f349460015bf90f",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE.md",
+      "licence_sha256": "7c137905972e6199e4120716851edf334e211008c0ef3693eb269578b8a2ac2a",
+      "notes": "I3 guardrails"
+    },
+    {
+      "repo": "NVIDIA/garak",
+      "commit": "ec9cdb0b9a69f79df4fadfab9ad4baac8f3257d5",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "f12c175308d657ab393ca79f063063501273d43c14200d3ba7b214ca8e50523e",
+      "notes": "I11 red teaming"
+    },
+    {
+      "repo": "NVIDIA/OpenShell",
+      "commit": "2b9b535669d7348d109ca3193a8114eb30d53435",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "d07c0367e2861e7fe70fa1b679f879f4fa2f9138ade4457d44ecf8b2e135bb45",
+      "notes": "I15 agent sandboxing"
+    },
+    {
+      "repo": "onecli/onecli",
+      "commit": "bd105989a1bb92aeccbc6cd914eaf9909fc59c40",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "bc090ec9616ed6001d6d73e9e4cc968a5db3dfc940edbe7fdb20d232058f988e",
+      "notes": "I15 credential brokering NOTICE retained."
+    },
+    {
+      "repo": "opencost/opencost",
+      "commit": "c6e05d606db882ef6d1bb01d51a32f2305443d37",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "I9 FinOps NOTICE retained."
+    },
+    {
+      "repo": "OpenLineage/OpenLineage",
+      "commit": "fd044ede02581cafa40af53f54e1f36fec1809a1",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "no task in the I0-I18 table NOTICE.txt retained."
+    },
+    {
+      "repo": "openmeterio/openmeter",
+      "commit": "159c48007a33ed0b444a5f6d8879f0ce92cf371c",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "I9 FinOps and I12 billing usage"
+    },
+    {
+      "repo": "ory/keto",
+      "commit": "f50b4892b31d01d736720c7ec358db9a1bd3e724",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I12 per-tenant relations"
+    },
+    {
+      "repo": "OWASP/Agent-Security-Regression-Harness",
+      "commit": "970158c10b7e36ae00f12de4ba2a41ca61acabca",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "OWASP/www-project-agent-memory-guard",
+      "commit": "8431f8dc414900b0f909efd864c5653b27ea40a3",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE.md",
+      "licence_sha256": "7ae5cc9e1a7f656edcd9e956f478d4aeff80abec349783bf9b6f9846e91bbab4",
+      "notes": "I16 memory protection"
+    },
+    {
+      "repo": "perplexityai/numbat",
+      "commit": "ddca6969e42d0dd3e1e30238ab01d5c66ac1d145",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I14 discovery"
+    },
+    {
+      "repo": "praetorian-inc/augustus",
+      "commit": "0089bff718794371aec685ed7808bb20d23593c1",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "notes": "I11 red teaming"
+    },
+    {
+      "repo": "privacyshield-ai/privacy-firewall",
+      "commit": "c91bb1b7304eceb234e09234f85a50bdcdf69712",
+      "use": "service",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "9a7c606e1627ecaef5bffc73b1550545579720c61e6dea9d9ae6e000b327b888",
+      "notes": "I14 discovery"
+    },
+    {
+      "repo": "protectai/llm-guard",
+      "commit": "168c1034ffdb33837e7ae6fd6a16b80567c1be03",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "31dcbe8e380febbbe677c74631d0d84108bb48fc9de5f8ac2cac5c9862741822",
+      "notes": "I4 runtime protection"
+    },
+    {
+      "repo": "protectai/modelscan",
+      "commit": "61fcec9c2a37c24c1fb12d84ede30fe248a364bd",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "bc192103a215fbcbd041214e62a08658a2785b31ad545ca84171652f5850517d",
+      "notes": "I10 model protection"
+    },
+    {
+      "repo": "rufat325/mcp-pin",
+      "commit": "bfb70ebee498acd7efdbb6450e68061d97782cdb",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "37d7477897c4929ddd6089274c8a053e406b9498495f9759107602f6fa49f003",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "sahiljagtap08/agentbudget",
+      "commit": "4a61a234c47fe664288d8f41c4838352007eb4a2",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I9 budgets"
+    },
+    {
+      "repo": "StackOneHQ/defender",
+      "commit": "0641a1ca96a5548eeba550c80ac24eb799c05bcf",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "bd7e4afb04e979ba9bd17afdc88fd525489ff2489ee015e3071d0c5723079244",
+      "notes": "I4 tool-result injection check (Defender as a service)"
+    },
+    {
+      "repo": "straja-ai/straja",
+      "commit": "3c73eba0a1142421ab11085c00ddcb36afd610f1",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "24a8bc11dafece473624640e453a393ccb974b2d46a62f71d2355ac71b15f253",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "sunblaze-ucb/progent",
+      "commit": "3e797539fbcd55b92459d627e29fdaef16b9089a",
+      "use": "reference",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "edf91d27e4acd6f0db848aae9032bee8674ce0eb85ca380667414e135a39ea0a",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "tenuo-ai/tenuo",
+      "commit": "c15cf5f1d4bc2a3f149e2052c4401efa58d5bfac",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "no task in the I0-I18 table Per-crate NOTICE files retained."
+    },
+    {
+      "repo": "ThreatDefence/agentic-attack-detections",
+      "commit": "45971facd3aacd9e31b6d8458a2f373fc4c520c2",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "e1d02ae688aa5f596e384f79afaa385e06924671060ffefe3f6f481aa989d3a0",
+      "notes": "I6 detection content"
+    },
+    {
+      "repo": "traceloop/openllmetry",
+      "commit": "b0535964dfd488d7a562c00e4a2219b3d487d120",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I8 traces"
+    },
+    {
+      "repo": "transparency-dev/tessera",
+      "commit": "2dcea566afeffa62a37371c54ddcf6846425204a",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "no task in the I0-I18 table"
+    },
+    {
+      "repo": "UKGovernmentBEIS/inspect_ai",
+      "commit": "521da184c8dbf067b9a8b50ee3c3d537198ecd0d",
+      "use": "library",
+      "spdx": "MIT",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c593c2afc81388521eaeb03f0d1a4b01bc3e5147ed9cb16c1f129e5be353b6af",
+      "notes": "I11 red teaming"
+    },
+    {
+      "repo": "urchade/GLiNER",
+      "commit": "beb41b3839267952d0f063c04dd6236e9fd93a38",
+      "use": "library",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "I2 PII model runtime (model weights licensed separately, checked at download)"
+    },
+    {
+      "repo": "Vigil-SOC/vigil",
+      "commit": "877f00b79ccc813893247afcea42346e586d867c",
+      "use": "service",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "notes": "I7 investigations"
+    },
+    {
+      "repo": "zeek/zeek",
+      "commit": "00a265662deaa3b7bdc928c78741b13cdb80a35d",
+      "use": "service",
+      "spdx": "BSD-3-Clause",
+      "licence_path": "COPYING",
+      "licence_sha256": "1f984adb6b5cd93d5035c2a87c2df5f38922649fbea90c7bd79ff321d17333aa",
+      "notes": "I14 discovery doc/ is CC-BY-4.0 (documentation). Runs as a separate container."
+    },
+    {
+      "repo": "zistica/korveo",
+      "commit": "a2482b0d112f0e121e06ba079f98ab7ef9df1526",
+      "use": "reference",
+      "spdx": "Apache-2.0",
+      "licence_path": "LICENSE",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "no task in the I0-I18 table"
+    }
+  ]
+}
