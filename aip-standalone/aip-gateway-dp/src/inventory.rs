@@ -68,7 +68,7 @@ impl Store {
         };
         tx.execute(
             "INSERT OR REPLACE INTO server_lists(server,observed_ms) VALUES(?,?)",
-            params![server, crate::now()?],
+            params![server, i64::try_from(crate::now()?)?],
         )?;
         // Mark the old snapshot first. Only missing entries at the end count as removed.
         tx.execute("UPDATE tools SET present=0 WHERE server=?", [server])?;

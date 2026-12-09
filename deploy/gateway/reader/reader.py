@@ -16,6 +16,12 @@ from urllib.parse import parse_qsl, urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+# The system library can predate the DB/WAL page-size fix. Check before opening a database.
+if sqlite3.sqlite_version_info < (3, 54, 0):
+    from pysqlite3 import dbapi2 as sqlite3
+if sqlite3.sqlite_version_info < (3, 54, 0):
+    raise RuntimeError("Gateway reader requires SQLite 3.54.0 or later")
+
 RESOURCES = {"decisions", "receipts", "servers", "tools", "agents", "inventory", "policies", "alerts"}
 SOURCE = "VANIAN Gateway"
 MAX_ROWS = 50000

@@ -15,10 +15,21 @@ if [[ ! -x "$gateway" ]]; then
 fi
 "$gateway" --version | python3 -c 'import json,sys; assert json.load(sys.stdin)["git_revision"] == "b22a72a024a29699b559ea8df2deb32c7bcb4ccf"'
 python=python3
-if ! "$python" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert hasattr(Ed25519PublicKey,"public_bytes_raw")' 2>/dev/null; then
-  python3 -m venv "$cache/python"
+python_requirements=('cryptography==46.0.6')
+if [[ " $* " == *" --check-reader "* || " $* " == *" --console-test "* ]]; then
+  python_requirements+=('pysqlite3==0.6.2')
+fi
+ready_python() {
+  "$1" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert hasattr(Ed25519PublicKey,"public_bytes_raw")' 2>/dev/null || return 1
+  if (( ${#python_requirements[@]} > 1 )); then
+    "$1" -c 'import runpy; runpy.run_path("deploy/gateway/reader/reader.py")' 2>/dev/null || return 1
+  fi
+}
+if ! ready_python "$python"; then
   python="$cache/python/bin/python"
-  "$python" -m pip install -q 'cryptography==46.0.6'
+  if [[ ! -x "$python" ]]; then python3 -m venv "$cache/python"; fi
+  if ! ready_python "$python"; then "$python" -m pip install -q "${python_requirements[@]}"; fi
+  ready_python "$python"
 fi
 cargo build --locked -p aip-moat --bin aip-moat -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --bin aip-gateway-pin --bin aip-gateway-policy --bin aip-gateway-export --example check_boundary
 target_dir=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')

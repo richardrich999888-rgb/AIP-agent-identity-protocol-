@@ -14,11 +14,11 @@
 //!              absent on tokens minted before tenancy, which belong to the
 //!              legacy tenant for revocation purposes
 
-use chrono::Utc;
 use jsonwebtoken::{
     decode, encode, errors::ErrorKind, Algorithm, DecodingKey, EncodingKey, Header, Validation,
 };
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 // ── Claims ────────────────────────────────────────────────────────────────────
@@ -52,6 +52,17 @@ pub struct IssueResult {
     pub expires_at: String,
 }
 
+/// Existing token and revocation wires use UTC, whole seconds and a Z suffix.
+pub(crate) fn utc_seconds(dt: OffsetDateTime) -> String {
+    let utc = dt.to_utc();
+    let (year, month, day) = utc.to_calendar_date();
+    let (hour, minute, second) = utc.as_hms();
+    format!(
+        "{year:04}-{:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z",
+        month as u8
+    )
+}
+
 /// Sign a new EdDSA JWT.
 pub fn issue(
     agent_id: &str,
@@ -61,9 +72,12 @@ pub fn issue(
     tenant_id: &str,
     encoding_key: &EncodingKey,
 ) -> Result<IssueResult, String> {
-    let now = Utc::now();
-    let iat = now.timestamp();
-    let exp = iat + ttl_seconds as i64;
+    let now = OffsetDateTime::now_utc();
+    let iat = now.unix_timestamp();
+    let exp = i64::try_from(ttl_seconds)
+        .ok()
+        .and_then(|ttl| iat.checked_add(ttl))
+        .ok_or("token expiry out of range")?;
 
     let claims = Claims {
         sub: agent_id.to_owned(),
@@ -78,11 +92,10 @@ pub fn issue(
     let token = encode(&Header::new(Algorithm::EdDSA), &claims, encoding_key)
         .map_err(|e| format!("JWT encode error: {e}"))?;
 
-    let fmt = "%Y-%m-%dT%H:%M:%SZ";
-    let issued_at = now.format(fmt).to_string();
-    let expires_at = chrono::DateTime::from_timestamp(exp, 0)
-        .map(|dt| dt.format(fmt).to_string())
-        .unwrap_or_else(|| "9999-12-31T23:59:59Z".to_owned());
+    let issued_at = utc_seconds(now);
+    let expires_at = OffsetDateTime::from_unix_timestamp(exp)
+        .map(utc_seconds)
+        .unwrap_or_else(|_| "9999-12-31T23:59:59Z".to_owned());
 
     Ok(IssueResult {
         token,
@@ -148,6 +161,17 @@ pub fn verify(token: &str, decoding_key: &DecodingKey) -> VerifyResult {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn whole_second_utc_wire_is_stable() {
+        let dt =
+            time::OffsetDateTime::from_unix_timestamp_nanos(1_700_000_000_987_654_321).unwrap();
+        let offset = time::UtcOffset::from_hms(5, 30, 0).unwrap();
+        assert_eq!(
+            super::utc_seconds(dt.to_offset(offset)),
+            "2023-11-14T22:13:20Z"
+        );
+    }
+
     use super::*;
     use crate::keys::ServiceKey;
 

@@ -11,8 +11,8 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G4 — Inventory and fingerprints | DONE | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | DONE | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | DONE | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
-| G7 — Evidence and reconciliation | BLOCKED | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
-| G8 — Performance | BLOCKED | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
+| G7 — Evidence and reconciliation | DONE | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
+| G8 — Performance | DONE | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
 | G9 — Console read API | BLOCKED | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
 
 ## Pass 1 — G0
@@ -135,7 +135,7 @@ The PostgreSQL integration, Python SDK, RED suite, coverage, genuine-agent execu
 - **G-D5, FIXED.** Rustfmt rejected the newly inherited seal assertions in the first PR merge tree. The workspace format check passes after the base sync and all seven seal tests pass.
 - **G-D6, FIXED.** The historical polling test searched all serialized evidence for the hexadecimal digits of the listener port. A collision in unrelated signed metadata caused the coverage failure. The test now exercises that collision explicitly and checks the signed observation fields and process identity directly.
 - **G-D7, OPEN.** Trivy returned four HIGH findings in `validation/enterprise/results/HELM_20261028T103133Z/template-enabled.yaml` at lines 33 and 43. Rule IDs are KSV-0009, KSV-0010, KSV-0118 and KSV-0121. The archived template has the same Git blob on the base and gateway branches. [SARIF archive](evidence/g0-repair/trivy.zip) · [Security run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499071)
-- **G-D8, OPEN.** `cargo audit --ignore RUSTSEC-2026-0097` reported five vulnerabilities. `cargo deny check` failed on those five and one unmaintained dependency. The six denied advisories were RUSTSEC-2026-0543, -0620, -0626, -0649, -0650 and -0659. The base locks the same affected versions. Both checks used the repository's existing policy. [Findings](evidence/g0-repair/cargo-security-findings.txt.gz) · [CI job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499099/job/147765340260)
+- **G-D8, FIXED in the dependency repair below.** `cargo audit --ignore RUSTSEC-2026-0097` reported five vulnerabilities. `cargo deny check` failed on those five and one unmaintained dependency. The six denied advisories were RUSTSEC-2026-0543, -0620, -0626, -0649, -0650 and -0659. The base locks the same affected versions. Both checks used the repository's existing policy. [Findings](evidence/g0-repair/cargo-security-findings.txt.gz) · [CI job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499099/job/147765340260)
 
 ## Pass 3 — G1 records
 
@@ -245,3 +245,19 @@ target/debug/aip-moat verify --gateway /tmp/vanian-native-g7/gateway-bundle.json
 ```
 
 The independent offline replay matched all four seal entries with zero re-derived entries or failures. It verified 17 signed requests, 3 signed responses and zero unanswered allows. It reported one payload digest mismatch. A signed completed socket transition matched the independent upstream witness at `127.0.0.1:42466`; the configured gateway-only route returned UNAUTHORIZED_DIRECT_CALL. Ordinary AIP execution reconciliation separately returned CannotProve. These claims concern this single-host capture with process-separated authorities. The full workspace gate is recorded when its hosted run finishes.
+
+## Pass 12 — G0 dependency and compatibility repairs
+
+G9 was published at `c290f419271fe17dc773c9889d8ded455095006e`; its browser evidence is in `f0dface682d26c7b96f7f6e71f8ddd3544217f1f`. The native seal was preserved in `a5b1a3b2c40fcfa2bff0ac50c65075278fd1545e`.
+
+**G-D8, FIXED.** The workspace now locks curve25519-dalek 5.1.0, ed25519-dalek 3.0.0, snow 0.10.3, serde_json 1.0.157 and rustix 1.1.6. The two service timestamp paths now use the existing time dependency, preserving whole-second UTC wire output. The workspace no longer includes chrono. Runtime Ed25519 key generation still uses OS randomness. The previously sealed native G7 signatures and both scenario findings verified with the new stack. [Offline replay](evidence/g0-security/previous-seal.json)
+
+**G-D11, FIXED.** With G-D8 removed, the current workspace scan also identified RUSTSEC-2026-0459 in the bundled SQLite 0.35.0 bindings introduced by the gateway. The decision point now uses rusqlite 0.43.0 and bundled SQLite 3.54.1. The HTTPS reader checks its actual SQL runtime before opening a database and uses the pinned pysqlite3 wheel where necessary. The integration rechecked a corrupted receipt and the seven real pages. [First denied build](evidence/g0-security/before-sqlite-fix.log.gz)
+
+- `cargo audit --ignore RUSTSEC-2026-0097 --json` (cargo-audit 0.23.0): 372 dependencies, 1,629 advisories, 0 vulnerabilities and 0 warnings. The repository's pre-existing ignore remained in the command. The separate fuzz lock returned 98 dependencies, 0 vulnerabilities and 0 warnings. [Workspace](evidence/g0-security/cargo-audit.json) · [Fuzz lock](evidence/g0-security/fuzz-audit.json)
+- `cargo deny check` (cargo-deny 0.22.3): advisories, bans, licenses and sources all passed under the existing repository configuration. [Output](evidence/g0-security/cargo-deny.log.gz)
+- `cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-crypto -p aip-transport -p aip-gateway -p aip-gateway-dp -p airon-aip`: 27 binaries and 5 doctest targets, 208 passed, 0 failed, 3 ignored. The regression checks the timestamp at a non-UTC offset with fractional seconds.
+- From `aip-standalone/aip-gateway`, `ASAN_OPTIONS=detect_leaks=0 cargo +nightly fuzz run receipt_decoder "$CROOT" -- -seed=1 -runs=10000 -max_len=262145` completed 10,000 runs with the updated fuzz lock. `VANIAN_CHROMIUM=/tmp/chromium deploy/gateway/demo.sh --console-test ../console/apps/vanian-console` passed the eight HTTPS projections and rendered every requested screen.
+- G7 and G8 each passed the workspace and real-service gates. Each hosted workspace run executed 317 binaries and 57 doctest targets. Debug recorded 3,524 passed / 0 failed / 10 ignored and release 3,526 / 0 / 8. [G7 workspace](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48235060059/job/148067979365) · [G8 workspace](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48235520227/job/148069505613)
+
+**G-D7 remains OPEN.** Running Helm 3.18.6 against the current chart with the exact arguments from the `template-enabled` case in `validation/enterprise/results/HELM_20261028T103133Z/report.json` reproduced the archived YAML byte-for-byte (SHA-256 `e5efc92b55a62f799174498ff0ef11003d3ea18487b71e1f0e5b005bef8ba5ed`). The four HIGH findings also describe this intentionally host-scoped Sniffer Dog probe when enabled. The native example explains its required access in `deploy/enterprise/kubernetes/README.md`. The archived result and Trivy gate remain intact. The security gate stays blocked pending a deployment disposition.
