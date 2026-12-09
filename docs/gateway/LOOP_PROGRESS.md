@@ -13,7 +13,9 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G6 — Policies | DONE | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
 | G7 — Evidence and reconciliation | DONE | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
 | G8 — Performance | DONE | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
-| G9 — Console read API | BLOCKED | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
+| G9 — Console read API | DONE | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
+
+The gateway implementation is on [draft PR 34](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/34). The console implementation is on [its separate branch](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/tree/claude/console-gateway-live). The open G0 release gate is G-D7. The enabled, host-scoped Sniffer Dog probe produces four Trivy HIGH findings. The implementation and measurement results for G1–G9 are recorded below. Acceptance does not certify an institution's deployment.
 
 ## Pass 1 — G0
 
@@ -283,3 +285,16 @@ for mode in ("without_hook", "with_hook"):
     print(mode, len(times), [times[math.ceil(q * len(times)) - 1] for q in (.50, .99)])
 PYBENCH
 ```
+
+## Hosted qualification and final evidence
+
+The final executable dependency graph is from `05291a1d67af16c4ae28be141cb4a89b4f379e96`. Benchmark workflow and retained local trials were published at `9300ab593d3283c629b7faa1b1714f0641b34983`. This closing evidence update changes no executable source.
+
+| Pass | Checks and retained results |
+| --- | --- |
+| G0 supply chain | On the repaired graph, the [hosted dependency checks](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238167325/job/148078334099) and [secret scan](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238167409/job/148078334466) passed. A separate `cargo audit --json` with an empty ignore list returned zero vulnerabilities and zero warnings. [Output](evidence/g0-security/audit-without-exceptions.json). The [Trivy gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238167409/job/148078334509) remains red on the host-scoped probe. |
+| G7 repeat on repaired graph | The [native capture](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238167561) reproduced 17 request signatures, 3 response signatures, 1 digest mismatch, zero unanswered allows, and the direct connection at `127.0.0.1:45464`. Offline replay verified all four seal entries, with zero missing or re-derived. Archive SHA-256 `0c5de1d2c47a26708be5c321fb8b5ada72764a9db752e545867b7301206dc24d`. [Native repeat](evidence/g7/native-after-dependency-repair.zip) |
+| G8 independent Linux run | `deploy/gateway/demo.sh --benchmark "$RUNNER_TEMP/benchmark.json"` on Intel Xeon 6975P-C, four assigned CPUs, kernel 7.0.0-1018-aws. The [hosted benchmark](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238545229/job/148079600380) measured 600 calls per configuration plus 16 warmups. Without the hook: p50 1.071 ms, p99 1.358 ms, 100.30 calls/s. With it: p50 2.478 ms, p99 3.551 ms, 100.25 calls/s. Added p99 **2.193 ms**. CheckRequest inside the decision process measured p50 0.535 ms, p99 0.768 ms. The 5 ms target was met on this host and missed in the pooled shared-host trials above. [Raw run](evidence/g8/native-benchmark.zip) |
+| G9 | The [workspace gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48236677105/job/148073373780) executed 317 binaries and 57 doctest targets in each profile. Debug 3,524 passed / 0 failed / 10 ignored. Release 3,526 / 0 / 8. The [real seven-screen hosted test](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238545229/job/148079600347) also passed on the repaired graph. |
+
+**Next task:** resolve G-D7 with the accountable deployment owner. Removing the host privileges would change the qualified sensor boundary. No exception has been recorded. The draft PR is unmerged.
