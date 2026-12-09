@@ -79,6 +79,23 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("run") => cmd_run(&args[1..]),
+        Some("verify")
+            if args.len() == 5 && args[1] == "--gateway" && args[3] == "--anchors-from" =>
+        {
+            match aip_moat::gateway::verify(
+                std::path::Path::new(&args[2]),
+                std::path::Path::new(&args[4]),
+            ) {
+                Ok(report) => {
+                    println!("{}", report);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("GATEWAY_EVIDENCE_INVALID: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("verify") if args.len() == 2 => cmd_verify(&args[1], None),
         Some("verify") if args.len() == 4 && args[2] == "--anchors-from" => {
             cmd_verify(&args[1], Some(PathBuf::from(&args[3])))

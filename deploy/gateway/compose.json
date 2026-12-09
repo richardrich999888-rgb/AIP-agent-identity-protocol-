@@ -1,0 +1,13 @@
+{
+  "services": {
+    "agentgateway": {
+      "image": "ghcr.io/agentgateway/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    }
+  },
+  "x-vanian": {
+    "agentgateway_revision": "b22a72a024a29699b559ea8df2deb32c7bcb4ccf",
+    "scanner_repository": "https://github.com/cisco-ai-defense/mcp-scanner.git",
+    "scanner_revision": "d755830b5c1d707ab8cec01322f0f42819278a34",
+    "syft_version": "1.57.2"
+  }
+}

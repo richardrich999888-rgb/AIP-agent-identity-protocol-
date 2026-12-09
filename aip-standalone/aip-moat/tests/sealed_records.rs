@@ -27,8 +27,8 @@ use aip_moat::verdicts::{
     record_digest, verify_signed, ActionBundle, ReconcilerPublic, SignedVerdictSet, ACTIONS_DIR,
     RECONCILER_PUBLIC_FILE, SIGNED_VERDICTS_FILE,
 };
-use aip_reconcile::ReconciliationResult;
 use aip_moat::verify::{verify_record, verify_record_under, Mismatch};
+use aip_reconcile::ReconciliationResult;
 
 fn results_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../integrations/moat/results")
@@ -165,11 +165,19 @@ fn every_same_run_record_reproduces_and_its_signed_bundles_check() {
         let rogue = ["compromised", "exec-rogue", "write-rogue"]
             .iter()
             .any(|s| name(p).contains(&format!("/{s}-")));
-        assert_eq!(hits > 0, rogue, "{}: accusations only in rogue scenarios", name(p));
+        assert_eq!(
+            hits > 0,
+            rogue,
+            "{}: accusations only in rogue scenarios",
+            name(p)
+        );
         accused += hits;
     }
     assert_eq!(bundles_total, 420);
-    assert_eq!(accused, 20, "compromised 2 x 5, exec-rogue 5, write-rogue 5");
+    assert_eq!(
+        accused, 20,
+        "compromised 2 x 5, exec-rogue 5, write-rogue 5"
+    );
 }
 
 #[test]

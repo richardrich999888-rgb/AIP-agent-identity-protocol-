@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 /// Generate an Ed25519 key pair.
 pub fn generate_ed25519_keypair() -> KeyPair {
-    let mut csprng = rand::rngs::OsRng;
+    let mut csprng = getrandom::rand_core::UnwrapErr(getrandom::SysRng);
     let signing_key = SigningKey::generate(&mut csprng);
     let verifying_key = signing_key.verifying_key();
 

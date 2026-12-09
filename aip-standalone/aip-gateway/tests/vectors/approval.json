@@ -1,0 +1,1 @@
+{"body":{"approver":"security","fingerprint":{"server":"payments","sha256":[39,141,207,140,77,51,58,238,150,133,163,66,194,187,136,90,144,24,124,84,76,91,58,5,19,51,86,37,208,202,171,248],"tool":"quote"},"rule_hits":["TEST_RULE"],"scanner_revision":"d755830b5c1d707ab8cec01322f0f42819278a34","time_ms":100,"verdict":"findings"},"type":"vanian.gateway.approval.v1"}

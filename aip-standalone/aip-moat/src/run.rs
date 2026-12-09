@@ -802,7 +802,7 @@ fn epoch_wait_ms(now: u64, since: u64) -> u64 {
     since.saturating_add(EPOCH_END_LEAD_MS).saturating_sub(now)
 }
 
-fn endpoint_v4(e: &aip_observe::SocketEndpoint) -> Option<SocketAddrV4> {
+pub(crate) fn endpoint_v4(e: &aip_observe::SocketEndpoint) -> Option<SocketAddrV4> {
     if e.is_v6 {
         return None;
     }

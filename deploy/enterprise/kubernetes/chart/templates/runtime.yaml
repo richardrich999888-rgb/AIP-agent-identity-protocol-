@@ -28,6 +28,9 @@ spec:
         vanian.example/validation: unvalidated-template
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       hostPID: true
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet

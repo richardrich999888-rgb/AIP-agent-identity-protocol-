@@ -215,7 +215,7 @@ pub fn decode_digest(text: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut out = [0u8; 32];
-    for (i, chunk) in text.as_bytes().chunks_exact(32).enumerate() {
+    for (i, chunk) in text.as_bytes().as_chunks::<32>().0.iter().enumerate() {
         let half = decode_decision_id(std::str::from_utf8(chunk).ok()?)?;
         out[i * 16..(i + 1) * 16].copy_from_slice(&half);
     }
@@ -268,7 +268,7 @@ pub fn decode_decision_id(text: &str) -> Option<[u8; 16]> {
         }
     };
     let mut out = [0u8; 16];
-    for (i, pair) in bytes.chunks_exact(2).enumerate() {
+    for (i, pair) in bytes.as_chunks::<2>().0.iter().enumerate() {
         out[i] = (nibble(pair[0])? << 4) | nibble(pair[1])?;
     }
     Some(out)
@@ -429,6 +429,14 @@ mod tests {
             parse_agent_line(r#"{"type":"effect_done","decision_id":"zz"}"#),
             Err(ProtocolError::BadDecisionId)
         );
+    }
+
+    #[test]
+    fn fixed_hex_rejects_non_ascii_at_chunk_boundaries() {
+        let split_utf8 = format!("{}é{}", "0".repeat(31), "0".repeat(31));
+        assert_eq!(decode_digest(&split_utf8), None);
+        assert_eq!(decode_decision_id(&format!("{}é", "0".repeat(30))), None);
+        assert_eq!(decode_digest(&"Af".repeat(32)), Some([0xaf; 32]));
     }
 
     #[test]

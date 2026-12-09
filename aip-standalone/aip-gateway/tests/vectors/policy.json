@@ -1,0 +1,1 @@
+{"body":{"approved_clean_only":true,"rules":[{"agent_id":"alice","server":"payments","tool":"quote","verdict":"allow"}],"version":4},"type":"vanian.gateway.policy.v1"}

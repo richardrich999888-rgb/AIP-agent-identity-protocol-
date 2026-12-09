@@ -37,9 +37,11 @@
 //! trust anchor — because a transport that could verify would be a transport
 //! that could be persuaded not to.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::OnceLock;
 
 use aip_edge_contract as contract;
 use aip_observe::{AttestedBatch, SignedSensorHealth};
@@ -196,23 +198,12 @@ impl Peer {
     }
 }
 
-/// Locate a sibling workspace binary next to the running executable.
-///
-/// Cargo exposes `CARGO_BIN_EXE_*` only for binaries of the package under
-/// test, and moving the workload and observer into this package would destroy
-/// the dependency isolation the reference exists to demonstrate. So they are
-/// found on disk, exactly as `ghost-demo` finds its agent.
-///
-/// Returns a descriptive error rather than skipping: a reference that quietly
-/// does nothing when its own binaries are missing is worse than one that stops
-/// and says which command builds them.
-/// The sibling binaries the orchestrator spawns, by package name.
+/// Binaries the orchestrator spawns, each from its own Cargo package.
 pub const SIBLING_BINARIES: [&str; 2] = ["aip-edge-observer", "aip-edge-workload"];
 
-/// Build the sibling binaries the orchestrator spawns, with the cargo and
-/// profile that built the caller, into the target directory
-/// [`sibling_binary`] searches.
-///
+static BUILT_BINARIES: OnceLock<Result<BTreeMap<String, PathBuf>, String>> = OnceLock::new();
+
+/// Build the siblings and keep the executable paths reported by Cargo.
 /// # Why a library function and not a test helper
 ///
 /// `cargo test --workspace` compiles a package's binaries only when that
@@ -237,64 +228,65 @@ pub const SIBLING_BINARIES: [&str; 2] = ["aip-edge-observer", "aip-edge-workload
 /// reference that quietly does nothing when its own binaries are absent is
 /// worse than one that stops and names the command that builds them.
 pub fn ensure_sibling_binaries() -> Result<(), EdgeError> {
-    static BUILT: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
-    BUILT
+    BUILT_BINARIES
         .get_or_init(build_sibling_binaries)
-        .clone()
-        .map_err(EdgeError::Transport)
+        .as_ref()
+        .map(|_| ())
+        .map_err(|e| EdgeError::Transport(e.clone()))
 }
 
-fn build_sibling_binaries() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    // `<target>/<profile>/deps/<test>` for a test binary, `<target>/<profile>/<bin>`
-    // for a binary. The profile directory is the one holding `deps`, so walk
-    // up until a directory named `deps` is passed, at most one level.
-    let mut profile_dir = exe
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", exe.display()))?
-        .to_path_buf();
-    if profile_dir.file_name().is_some_and(|n| n == "deps") {
-        profile_dir = profile_dir
-            .parent()
-            .ok_or_else(|| "deps directory has no parent".to_string())?
-            .to_path_buf();
-    }
-    let target_dir = profile_dir
-        .parent()
-        .ok_or_else(|| format!("{} has no target directory", profile_dir.display()))?
-        .to_path_buf();
-    let release = profile_dir.file_name().is_some_and(|p| p == "release");
-
+fn build_sibling_binaries() -> Result<BTreeMap<String, PathBuf>, String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut cmd = std::process::Command::new(cargo);
-    cmd.arg("build").arg("--target-dir").arg(&target_dir);
-    if release {
+    let mut cmd = Command::new(cargo);
+    cmd.current_dir(env!("CARGO_MANIFEST_DIR")).args([
+        "build",
+        "--locked",
+        "--message-format=json-render-diagnostics",
+    ]);
+    if env!("AIP_EDGE_BUILD_PROFILE") == "release" {
         cmd.arg("--release");
     }
     for name in SIBLING_BINARIES {
-        cmd.arg("-p").arg(name);
+        cmd.args(["-p", name, "--bin", name]);
     }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("could not run cargo to build {SIBLING_BINARIES:?}: {e}"))?;
-    if !status.success() {
+    let output = cmd
+        .output()
+        .map_err(|e| format!("build edge siblings: {e}"))?;
+    if !output.status.success() {
         return Err(format!(
-            "building {SIBLING_BINARIES:?} failed; from a shell: cargo build -p {} -p {}",
-            SIBLING_BINARIES[0], SIBLING_BINARIES[1]
+            "build edge siblings: {}",
+            String::from_utf8_lossy(&output.stderr)
         ));
     }
-    for name in SIBLING_BINARIES {
-        if !profile_dir.join(name).exists() {
-            return Err(format!(
-                "{name} was built but did not appear in {}",
-                profile_dir.display()
-            ));
+    let mut paths = BTreeMap::new();
+    for line in output.stdout.as_slice().lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        let msg: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        if msg["reason"] == "compiler-artifact" {
+            if let (Some(name), Some(path)) =
+                (msg["target"]["name"].as_str(), msg["executable"].as_str())
+            {
+                if SIBLING_BINARIES.contains(&name) && Path::new(path).is_file() {
+                    paths.insert(name.to_owned(), PathBuf::from(path));
+                }
+            }
         }
     }
-    Ok(())
+    for name in SIBLING_BINARIES {
+        if !paths.contains_key(name) {
+            return Err(format!("Cargo did not report an executable for {name}"));
+        }
+    }
+    Ok(paths)
 }
 
 pub fn sibling_binary(name: &str) -> Result<PathBuf, EdgeError> {
+    if let Some(Ok(paths)) = BUILT_BINARIES.get() {
+        if let Some(path) = paths.get(name) {
+            return Ok(path.clone());
+        }
+    }
+    // Installed reference binaries can run side by side without Cargo.
     let exe =
         std::env::current_exe().map_err(|e| EdgeError::Transport(format!("current_exe: {e}")))?;
     let mut dir = exe.parent().map(Path::to_path_buf);
