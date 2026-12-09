@@ -24,6 +24,10 @@ not a typical unprivileged workload deployment. Container security policy,
 SELinux/AppArmor, tracefs, proc connector and kernel support can prevent it
 from working. The daemon refuses unavailable configured sensors; verify
 actual open, identity binding and signed coverage before accepting the node.
+The probe pod requests the container runtime's default seccomp profile.
+On the target node, verify that its profile permits the configured perf
+tracepoints and proc connector. A probe startup refusal means observation
+coverage is unavailable.
 Fanotify is excluded from this chart; adding it requires an approved mount
 and `CAP_SYS_ADMIN` design, not a permissive pod flag.
 
