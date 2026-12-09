@@ -1,15 +1,14 @@
 pub mod wire {
     tonic::include_proto!("agentgateway.dev.ext_mcp");
 }
+pub mod authority;
 pub mod store;
+mod strict_json;
 
 use aip_authorize::ExpectedExecution;
 use aip_crypto::{custody::Custodian, sha256};
 use aip_gateway::*;
-use aip_mcp_gateway::{
-    assurance::{check_authorization, RunTrustConfig},
-    canonical_json_bytes,
-};
+use aip_mcp_gateway::{assurance::RunTrustConfig, canonical_json_bytes};
 use prost_types::{value::Kind, Struct};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -28,6 +27,8 @@ pub struct Grant {
     pub server: String,
     pub tool: String,
     pub expectation: ExpectedExecution,
+    pub root: aip_types::ScopedToken,
+    pub chain: Vec<aip_types::DelegationToken>,
 }
 
 pub struct DecisionPoint {
@@ -35,6 +36,7 @@ pub struct DecisionPoint {
     pub trust: RunTrustConfig,
     pub signer: Box<dyn Custodian>,
     pub grants: Vec<Grant>,
+    pub authority: authority::Authority,
 }
 
 pub fn tool_scope(server: &str, tool: &str) -> String {
@@ -71,7 +73,7 @@ fn parse_params(raw: &[u8]) -> Result<Value, Reason> {
     if raw.len() > MAX_PARAMS {
         return Err(Reason::OversizedParams);
     }
-    let value: Value = serde_json::from_slice(raw).map_err(|_| Reason::MalformedParams)?;
+    let value: Value = strict_json::parse(raw).map_err(|_| Reason::MalformedParams)?;
     let obj = value.as_object().ok_or(Reason::MalformedParams)?;
     if !obj
         .get("name")
@@ -96,27 +98,13 @@ impl DecisionPoint {
         if self.trust.agent_id != agent {
             return Err(Reason::UnknownIdentity);
         }
-        let server = r.server.as_deref().ok_or(Reason::WrongServer)?;
-        let tool = r.tool.as_deref().ok_or(Reason::WrongTool)?;
         let args = params
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
-        let grant = self
-            .grants
-            .iter()
-            .find(|g| g.server == server && g.tool == tool)
-            .ok_or(Reason::MissingAuthority)?;
-        r.authorization_ref = Some(sha256(&grant.expectation.signing_preimage()));
-        check_authorization(
-            &grant.expectation,
-            &self.trust,
-            agent,
-            &tool_scope(server, tool),
-            &args,
-            r.time_ms,
-        )
-        .map_err(|_| Reason::InvalidAuthority)
+        self.authority
+            .check(&self.trust, &self.store, &self.grants, r, &args)
+            .map(|digest| r.authorization_ref = Some(digest))
     }
 
     fn request(&self, msg: McpRequest) -> Fallible<McpRequestResult> {
@@ -204,7 +192,7 @@ impl DecisionPoint {
             return Err("ambiguous server".into());
         };
         let agent = field(&msg.metadata_context, "agent").ok_or("missing response identity")?;
-        let result: Value = serde_json::from_slice(&msg.mcp_response)?;
+        let result: Value = strict_json::parse(&msg.mcp_response)?;
         if !result.is_object() {
             return Err("invalid MCP result".into());
         }

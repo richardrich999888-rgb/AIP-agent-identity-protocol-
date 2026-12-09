@@ -38,6 +38,8 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+          CREATE TABLE IF NOT EXISTS crl (issuer TEXT,version INTEGER,seq INTEGER NOT NULL,digest BLOB NOT NULL,PRIMARY KEY(issuer,version)) STRICT;
+          CREATE TABLE IF NOT EXISTS revoked (jti BLOB PRIMARY KEY NOT NULL) STRICT;
           CREATE TABLE IF NOT EXISTS calls (
             id BLOB PRIMARY KEY NOT NULL, agent TEXT, server TEXT, allowed INTEGER NOT NULL,
             request BLOB NOT NULL, response BLOB, result_hash BLOB
@@ -87,5 +89,53 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+impl Store {
+    /// Persist the highest accepted snapshot and every previously observed
+    /// revocation across restarts. An older list cannot reinstate a token.
+    pub fn revoked(
+        &self,
+        list: &aip_protocol::revocation_list::VerifiedRevocationList,
+        authority: &aip_authorize::AuthorityRef,
+    ) -> Fallible<bool> {
+        let list = list.list();
+        let sequence = i64::try_from(list.sequence)?;
+        let mut conn = self.0.lock().map_err(|_| "store unavailable")?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let prior: Option<(i64, Vec<u8>)> = tx
+            .query_row(
+                "SELECT seq,digest FROM crl WHERE issuer=? AND version=?",
+                params![list.issuer_id, list.key_version],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let digest = list.digest();
+        if prior
+            .as_ref()
+            .is_some_and(|(s, d)| *s > sequence || (*s == sequence && d.as_slice() != digest))
+        {
+            return Err("revocation snapshot rollback or conflict".into());
+        }
+        if prior.as_ref().is_none_or(|(s, _)| *s < sequence) {
+            tx.execute(
+                "INSERT OR REPLACE INTO crl VALUES(?,?,?,?)",
+                params![list.issuer_id, list.key_version, sequence, digest],
+            )?;
+            for e in &list.entries {
+                tx.execute("INSERT OR IGNORE INTO revoked VALUES(?)", [e.jti])?;
+            }
+        }
+        let mut denied = false;
+        for id in std::iter::once(&authority.root_jti).chain(&authority.chain_jtis) {
+            denied |= tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM revoked WHERE jti=?)",
+                [id],
+                |r| r.get::<_, bool>(0),
+            )?;
+        }
+        tx.commit()?;
+        Ok(denied)
     }
 }

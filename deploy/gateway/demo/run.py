@@ -16,6 +16,7 @@ import time
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
 from server import EchoServer
+import tls
 
 
 def canonical(value):
@@ -129,15 +130,33 @@ def run(work, binaries, gateway, evidence):
     scope = "4:echoecho"
     observer = ed25519.Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
     issuer("init-authority", {"directory": str(work / "keys"), "model_id": "vanian-loopback-agent",
-           "allowed_calls": [{"tool_id": scope, "arguments": arguments}], "observer_id": "demo-observer",
+           "allowed_calls": [{"tool_id": scope, "arguments": arguments}, {"tool_id": "4:echoexpired", "arguments": arguments}], "observer_id": "demo-observer",
            "observer_public_key_hex": observer})
     trust_file = work / "keys/trust.json"
     trust = json.loads(trust_file.read_text())
     token = make_token(work, trust["agent_id"])
     expectation = issuer("authorize", {"agent_id": trust["agent_id"], "process_id": os.getpid(),
                           "tool_id": scope, "arguments": arguments})["expectation"]
+    policy = json.loads((work / "keys/authority.json").read_text())
+    authority_path = work / "keys/authority.json"
+    policy["requested_ttl_ms"] = 1
+    authority_path.write_bytes(canonical(policy))
+    expired = issuer("authorize", {"agent_id": trust["agent_id"], "process_id": os.getpid(),
+                     "tool_id": "4:echoexpired", "arguments": arguments})["expectation"]
+    tls.issue(work)
+    (work / "issuers.json").write_bytes(canonical(policy["issuer_keys"]))
+    def publish_crl(sequence, *jtis):
+        command = [str(binaries / "aip-gateway-crl"), trust["decision_point_id"], str(sequence),
+                   str(int(time.time() * 1000) + 300000), *jtis]
+        data = subprocess.check_output(command, env=dict(os.environ, VANIAN_REVOCATION_KEY=(work / "keys/decision.key").read_text()))
+        new = work / "next-crl.json"
+        new.write_bytes(data)
+        new.replace(work / "crl.json")
+    publish_crl(1)
     grants = work / "grants.json"
-    grants.write_bytes(canonical([{"server": "echo", "tool": "echo", "expectation": expectation}]))
+    grants.write_bytes(canonical([{"server": "echo", "tool": tool, "expectation": ee,
+                                 "root": policy["root_token"], "chain": policy["delegation_chain"]}
+                                 for tool, ee in [("echo", expectation), ("expired", expired)]]))
     with contextlib.ExitStack() as stack:
         upstream = EchoServer()
         threading.Thread(target=upstream.serve_forever, daemon=True).start()
@@ -146,6 +165,8 @@ def run(work, binaries, gateway, evidence):
         dp = port()
         db = work / "evidence.sqlite"
         dp_env = dict(os.environ, VANIAN_TRUST=str(trust_file), VANIAN_GRANTS=str(grants),
+                      VANIAN_ISSUERS=str(work / "issuers.json"), VANIAN_CRL=str(work / "crl.json"),
+                      VANIAN_DP_CERT=str(work / "dp.pem"), VANIAN_DP_TLS_KEY=str(work / "dp.key"), VANIAN_CLIENT_CA=str(work / "ca.pem"),
                       VANIAN_DB=str(db), VANIAN_DP_ADDR=f"127.0.0.1:{dp}",
                       VANIAN_GATEWAY_KEY=(work / "keys/gateway.key").read_text())
         start(stack, work, "dp", [str(binaries / "aip-gateway-dp")], dp_env, dp)
@@ -153,6 +174,7 @@ def run(work, binaries, gateway, evidence):
         policies = {"jwtAuth": {"issuer": "vanian-demo", "audiences": ["gateway"],
                                 "jwks": {"file": str(work / "jwks.json")}},
                     "mcpGuardrails": {"processors": [{"kind": "remote", "host": f"127.0.0.1:{dp}",
+                        "policies": {"backendTLS": {"cert": str(work / "gateway.pem"), "key": str(work / "gateway.key"), "root": str(work / "ca.pem"), "hostname": "dp", "alpn":["h2"]}},
                         "methods": {"tools/call": "full"}, "failureMode": "failClosed",
                         "metadata": {"agent": "jwt.sub", "decision": "mcpGuardrails.decision"}}]}}
         config = {"gateways": {"private": {"port": listen, "bindAddress": "127.0.0.1"}},
@@ -183,14 +205,25 @@ def run(work, binaries, gateway, evidence):
         assert allowed["decision_id"] == reply["decision_id"]
         assert bytes(allowed["params_sha256"]) == hashlib.sha256(canonical({"name": "echo", "arguments": arguments})).digest()
         assert bytes(reply["result_sha256"]) == hashlib.sha256(canonical(passed["result"])).digest()
+        assert upstream.calls[0]["decision"] == bytes(allowed["decision_id"]).hex()
+        publish_crl(2, bytes(expectation["authority"]["root_jti"]).hex())
+        revoked = agent.call("tools/call", {"name": name, "arguments": arguments})
+        assert revoked["result"]["isError"] and "REVOKED_AUTHORITY" in str(revoked), revoked
+        assert len(upstream.calls) == 1
+        with sqlite3.connect(db) as con:
+            denied_revocation = json.loads(con.execute("SELECT request FROM calls ORDER BY rowid DESC LIMIT 1").fetchone()[0])
+        verify(denied_revocation, trust)
+        boundary = subprocess.check_output([str(binaries / "examples/check_boundary"), str(work), str(dp), trust["agent_id"]], text=True)
+        assert len(boundary.splitlines()) == 8
+        print(boundary, end="")
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
                   "trust": trust, "expectation": expectation, "receipts": records, "upstream_calls": upstream.calls,
-                  "blocked_wire_reply": deny, "allowed_wire_reply": passed}
+                  "rpc_boundary_checks": boundary.splitlines(), "revoked_receipt": denied_revocation, "revoked_wire_reply": revoked, "blocked_wire_reply": deny, "allowed_wire_reply": passed}
         if evidence:
             with evidence.open("x") as f:
                 json.dump(output, f, indent=2)
-        print("2 calls, 1 blocked, 1 reached the tool, 3 independently verified signatures")
+        print("3 calls, 2 blocked, 1 reached the tool, 4 independently verified signatures")
 
 
 if __name__ == "__main__":

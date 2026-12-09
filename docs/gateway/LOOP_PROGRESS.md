@@ -5,9 +5,9 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | Task | Status | Acceptance |
 | --- | --- | --- |
 | G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
-| G1 — Data structures | BLOCKED | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
+| G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | BLOCKED | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
-| G3 — AIP authorisation | TODO | Bind real AIP authority to verified identity. All six failure cases close. |
+| G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | TODO | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | TODO | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | TODO | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
@@ -152,3 +152,13 @@ Run `deploy/gateway/demo.sh --evidence "$PWD/single-call.json"` on Linux with Ca
 The agent made two calls. One returned INVALID_AUTHORITY and zero upstream dispatches. One reached the server and returned its echo. Independent Ed25519 verification passed for both request receipts and the response. Hand check of the [retained output](evidence/g2/single-call.json) found decision `776dc560653ca71801bddf959ac9e3da` in the signed allow, the server’s forwarded header, and the signed response. The canonical params digest starts `f8cd3ec8`; the result digest starts `78ceafa3`. The server received an additional empty MCP _meta object after the request hook. The request receipt commits to the actual hook input.
 
 `cargo fmt --all -- --check`, `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings`, and `cargo test --locked -p aip-gateway -p aip-gateway-dp` run alongside the real-traffic script. The native workspace run is recorded against the published PR head. Next is G3.
+
+## Pass 5 — G3 live authority checks
+
+The G1 [workspace job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48230972498/job/148054395433) passed. Debug ran 304 binaries and 55 doctest targets, 3,467 passed, 0 failed, 10 ignored. Release ran the same targets, 3,469 passed, 0 failed, 8 ignored. G1 is DONE on its specified gates. The two pre-existing security checks remain tracked under G0. G2 implementation is `12424c29dd304984d7dd57bcbc4c62be6d2c7c42`.
+
+The decision point requires a client certificate issued by its private gateway CA. Its per-call path verifies the expectation, root/delegation chain, typed tool action, server-scoped parameters, validity window and a fresh signed AIP revocation list. A SQLite high-water mark rejects old/conflicting snapshots and retains observed revoked JTIs. A missing or unreadable list blocks.
+
+`deploy/gateway/demo.sh --evidence authorization.json` ran three real agent calls, four independently verified call receipts, eight negative gRPC cases and one missing-client-certificate check. The real agent was admitted once. A signed root revocation blocked its subsequent call. An identity header alone failed. [Public outputs](evidence/g3/authorization.json)
+
+`cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` passed locally. The existing PR workspace and real-service jobs gate the published revision. Next is G4.
