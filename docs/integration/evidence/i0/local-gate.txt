@@ -1,0 +1,27 @@
+I0 local gate, 2026-12-09T08:07Z, branch claude/vanian-integration at 52392d32c196
+toolchain: rustc 1.97.0 (2d8144b78 2026-07-07); cargo 1.97.0 (c980f4866 2026-06-30); Python 3.13.18; ruff 0.16.9; mypy 2.3.1 (compiled: yes)
+
+$ cargo fmt --all -- --check
+fmt exit=0
+$ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+clippy exit=0
+$ bash validation/ci/with_cgroup.sh cargo test --workspace --locked --no-fail-fast
+System has not been booted with systemd as init system (PID 1). Can't operate.
+Failed to connect to bus: Host is down
+cgroup-test exit=1
+  (no systemd or cgroup v2 here; the wrapper's result comes from the hosted CI run on the draft PR)
+$ cargo test --workspace --locked --no-fail-fast
+test exit=0
+  test-result lines=369 (unit, integration and doctest targets) passed=3470 failed=0 ignored=10
+  binaries run: 310
+
+$ ruff check deploy/integration/
+All checks passed!
+$ mypy --strict deploy/integration/*.py
+Success: no issues found in 4 source files
+$ python3 -m pytest -q deploy/integration/test_pins.py
+57 passed in 0.79s
+$ python3 -I deploy/integration/verify_pins.py /home/user/upstream
+pins=70 verified=70 problems=0
+
+supply chain: I0 adds no Cargo, Python or npm dependency and no image. cargo-audit, cargo-deny, pip-audit and trivy are not installed here; the hosted CI audit job runs on the PR.
