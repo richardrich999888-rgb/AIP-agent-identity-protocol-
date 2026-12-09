@@ -54,7 +54,8 @@ clone keycloak/keycloak f8cddc3096b0
 clone killbill/killbill e891cf3acf31
 clone kubernetes-sigs/agent-sandbox e7b66b3f18ed
 clone marras0914/cordon efec05496fa5
-clone meta-llama/PurpleLlama ecde23d7cf4b
+python3 -I "$(dirname "$0")/llamafirewall.py" "$DEST/meta-llama__PurpleLlama" \
+  ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9
 clone microsoft/agent-governance-toolkit 2a3d2529f5ab
 clone microsoft/presidio b8b8a41f943e
 clone microsoft/wassette 8ad5d16147f4

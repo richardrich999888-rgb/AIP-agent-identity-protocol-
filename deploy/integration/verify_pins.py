@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import llamafirewall
 import pins
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +53,11 @@ def verify_one(pin: pins.Pin, root: Path, owner_copies: Path) -> list[str]:
         return [f"{pin.repo}: rev-parse failed: {exc}"]
     if head != pin.commit:
         return [f"{pin.repo}: HEAD {head} != pinned {pin.commit}"]
+    if pin.repo == "meta-llama/PurpleLlama":
+        try:
+            llamafirewall.verify(checkout, pin.commit)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            return [f"{pin.repo}: invalid checkout scope: {exc}"]
     if pin.licence_path is not None:
         try:
             data = git(checkout, "show", f"{pin.commit}:{pin.licence_path}")
