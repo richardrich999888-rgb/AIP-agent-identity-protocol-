@@ -33,11 +33,12 @@ jobs:
           "$RUNNER_TEMP/audit/bin/pip-audit" --path "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
           python -I deploy/integration/sbom.py "$RUNNER_TEMP/upstreams.cdx.json"
           cmp "$RUNNER_TEMP/upstreams.cdx.json" docs/integration/evidence/i0/upstreams.cdx.json
-      - name: Verify a fresh licensed checkout and its reuse
+      - name: Verify fresh mixed-licence checkouts and their reuse
         run: |
-          pin=ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9
-          python -I deploy/integration/llamafirewall.py "$RUNNER_TEMP/PurpleLlama" "$pin"
-          python -I deploy/integration/llamafirewall.py "$RUNNER_TEMP/PurpleLlama" "$pin"
+          for repo in meta-llama/PurpleLlama harshgupta2125/Indpy Agent-Threat-Rule/agent-threat-rules microsoft/agent-governance-toolkit; do
+            python -I deploy/integration/scoped_checkout.py "$RUNNER_TEMP" "$repo"
+            python -I deploy/integration/scoped_checkout.py "$RUNNER_TEMP" "$repo"
+          done
   source:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -8,12 +8,13 @@ clone() { local repo="$1" sha="$2" dir="$DEST/${1//\//__}";
   [ -d "$dir/.git" ] || git clone --filter=blob:none "https://github.com/$repo" "$dir";
   git -C "$dir" fetch --depth 1 origin "$sha" 2>/dev/null || true;
   git -C "$dir" checkout --quiet "$sha"; echo "$repo @ $sha"; }
+scoped() { python3 -I "$(dirname "$0")/scoped_checkout.py" "$DEST" "$1"; }
 clone 0x4D31/galah 8f77b85e8927
 clone AI4Bharat/IndicBERT 489044192598
 clone AI4Bharat/IndicLID e4bfe42923c5
 clone AI4Bharat/IndicTrans2 4f08e39cc6bf
 clone AI4Bharat/IndicXlit 802803ee0afc
-clone Agent-Threat-Rule/agent-threat-rules 9e5792e5800d
+scoped Agent-Threat-Rule/agent-threat-rules
 clone AgentOps-AI/tokencost e7f7c1928084
 clone Atomburstofficial/geiger f8b8edbdbd18
 clone Azure/PyRIT bec7cb5d6089
@@ -47,16 +48,15 @@ clone dfir-iris/iris-web 37c5521ac009
 clone eunomia-bpf/agentsight 23cb283e4626
 clone garagon/aguara f00279b72ca8
 clone getprobo/probo 0c96122365d2
-clone harshgupta2125/Indpy 132553c97c8c
+scoped harshgupta2125/Indpy
 clone hiepler/euconform b4d02b76843c
 clone isartor-ai/Isartor f830051d1804
 clone keycloak/keycloak f8cddc3096b0
 clone killbill/killbill e891cf3acf31
 clone kubernetes-sigs/agent-sandbox e7b66b3f18ed
 clone marras0914/cordon efec05496fa5
-python3 -I "$(dirname "$0")/llamafirewall.py" "$DEST/meta-llama__PurpleLlama" \
-  ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9
-clone microsoft/agent-governance-toolkit 2a3d2529f5ab
+scoped meta-llama/PurpleLlama
+scoped microsoft/agent-governance-toolkit
 clone microsoft/presidio b8b8a41f943e
 clone microsoft/wassette 8ad5d16147f4
 clone mmaitre314/picklescan 5e7ab22cb5bc

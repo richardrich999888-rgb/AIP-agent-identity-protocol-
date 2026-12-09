@@ -7,12 +7,12 @@ Scope: the upstreams that tasks I1–I4 depend on. Upstreams for later tasks get
 | Upstream | Pin | Licence (evidence) | Used in |
 | --- | --- | --- | --- |
 | microsoft/presidio | `b8b8a41f943e` | MIT | I1 |
-| harshgupta2125/Indpy | `132553c97c8c` | MIT, `indpy/` only | I1 |
+| harshgupta2125/Indpy | `132553c97c8c` | MIT, `indpy/` only | I2 |
 | urchade/GLiNER | `beb41b383926` | Apache-2.0 | I2 |
 | AI4Bharat/IndicLID | `e4bfe42923c5` | MIT (README statement, [`third_party/licences/IndicLID.txt`](../../third_party/licences/IndicLID.txt)) | I3 |
 | AI4Bharat/IndicXlit | `802803ee0afc` | MIT | I3 |
 | AI4Bharat/IndicTrans2 | `4f08e39cc6bf` | MIT | I3 |
-| NVIDIA-NeMo/Guardrails | `97ba4c163027` | Apache-2.0 | I4 |
+| NVIDIA-NeMo/Guardrails | `97ba4c163027` | Apache-2.0 | I3 |
 | meta-llama/PurpleLlama, `LlamaFirewall/` only | `ecde23d7cf4b` | MIT (`LlamaFirewall/LICENSE`) | I4 |
 | protectai/llm-guard | `168c1034ffdb` | MIT | I4 |
 | StackOneHQ/defender | `0641a1ca96a5` | Apache-2.0 | I4 |
@@ -57,7 +57,7 @@ Paths are under `presidio-analyzer/presidio_analyzer/`.
 | GLiNER bridge | `gliner_recognizer.py:153` calls `GLiNER.from_pretrained` (see the GLiNER section). |
 | Dependencies | spacy, regex, tldextract and phonenumbers (`presidio-analyzer/pyproject.toml:7-35`). Python `>=3.11,<3.15`. |
 
-## harshgupta2125/Indpy (I1)
+## harshgupta2125/Indpy (I2)
 
 | Topic | Behaviour and source |
 | --- | --- |
@@ -116,7 +116,7 @@ Paths are under `app/ai4bharat/transliteration/`.
 | Engines | `inference/engine.py:123-187` uses either ctranslate2 (`max_batch_size=9216`) or fairseq (`batch_size=100`). |
 | Dependencies | `inference/requirements.txt` pulls unpinned `git+https` fairseq and indic_nlp_library. I3 must replace them with pinned commits. |
 
-## NVIDIA-NeMo/Guardrails (I4)
+## NVIDIA-NeMo/Guardrails (I3)
 
 Paths are under `nemoguardrails/`.
 

@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import llamafirewall
 import pins
+import scoped_checkout
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCK = Path(__file__).resolve().with_name("pins.lock")
@@ -53,9 +53,9 @@ def verify_one(pin: pins.Pin, root: Path, owner_copies: Path) -> list[str]:
         return [f"{pin.repo}: rev-parse failed: {exc}"]
     if head != pin.commit:
         return [f"{pin.repo}: HEAD {head} != pinned {pin.commit}"]
-    if pin.repo == "meta-llama/PurpleLlama":
+    if pin.repo in scoped_checkout.SCOPES:
         try:
-            llamafirewall.verify(checkout, pin.commit)
+            scoped_checkout.verify(checkout, pin.commit, scoped_checkout.SCOPES[pin.repo])
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             return [f"{pin.repo}: invalid checkout scope: {exc}"]
     if pin.licence_path is not None:
