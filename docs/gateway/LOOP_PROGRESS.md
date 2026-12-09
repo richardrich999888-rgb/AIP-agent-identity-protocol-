@@ -261,3 +261,25 @@ G9 was published at `c290f419271fe17dc773c9889d8ded455095006e`; its browser evid
 - G7 and G8 each passed the workspace and real-service gates. Each hosted workspace run executed 317 binaries and 57 doctest targets. Debug recorded 3,524 passed / 0 failed / 10 ignored and release 3,526 / 0 / 8. [G7 workspace](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48235060059/job/148067979365) · [G8 workspace](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48235520227/job/148069505613)
 
 **G-D7 remains OPEN.** Running Helm 3.18.6 against the current chart with the exact arguments from the `template-enabled` case in `validation/enterprise/results/HELM_20261028T103133Z/report.json` reproduced the archived YAML byte-for-byte (SHA-256 `e5efc92b55a62f799174498ff0ef11003d3ea18487b71e1f0e5b005bef8ba5ed`). The four HIGH findings also describe this intentionally host-scoped Sniffer Dog probe when enabled. The native example explains its required access in `deploy/enterprise/kubernetes/README.md`. The archived result and Trivy gate remain intact. The security gate stays blocked pending a deployment disposition.
+
+## Pass 13 — G8 remeasurement on the repaired dependency graph
+
+The tested security-repair head was `05291a1d67af16c4ae28be141cb4a89b4f379e96`. Each of three fresh stack starts executed `deploy/gateway/demo.sh --benchmark trial-N.json` on the same shared AMD EPYC host and release profile as pass 10. Each trial accepted 600 measured calls per configuration at a scheduled 100/s, plus 16 warmups per configuration. Each witnessed all 1,232 tool calls and stored 616 signed request/response pairs. The second guarded run completed below the offered rate. Negative differences between independent noisy tails do not establish a speedup.
+
+| Trial / raw samples | Without hook p50 / p99 ms | With hook p50 / p99 ms | Added p99 ms | Calls/s without / with |
+| --- | ---: | ---: | ---: | ---: |
+| [1](evidence/g8/security-trial-1.json.gz) | 1.667 / 51.449 | 3.137 / 9.532 | -41.917 | 100.28 / 100.24 |
+| [2](evidence/g8/security-trial-2.json.gz) | 1.682 / 8.181 | 3.236 / 121.569 | 113.387 | 100.28 / 91.96 |
+| [3](evidence/g8/security-trial-3.json.gz) | 1.482 / 19.813 | 2.932 / 27.115 | 7.302 | 100.29 / 100.22 |
+
+Pooling the raw schedule-to-reply samples gives p50 1.599 / 3.098 ms and p99 20.929 / 80.403 ms without / with the hook. The added p99 is **59.474 ms**. The 5 ms target was missed on the pooled run and on two of three individual trials. G8 requires the measurement even when the target is missed. The separate native-host job uses the same script and publishes raw timings. Recompute the pooled percentiles from this checkout:
+
+```sh
+python3 - <<'PYBENCH'
+import gzip, json, math, pathlib
+runs = [json.load(gzip.open(p)) for p in sorted(pathlib.Path("docs/gateway/evidence/g8").glob("security-trial-*.json.gz"))]
+for mode in ("without_hook", "with_hook"):
+    times = sorted(row[4] / 1e6 for trial in runs for run in trial[mode]["runs"] for row in run["samples_ns"])
+    print(mode, len(times), [times[math.ceil(q * len(times)) - 1] for q in (.50, .99)])
+PYBENCH
+```

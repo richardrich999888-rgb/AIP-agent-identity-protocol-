@@ -85,3 +85,19 @@ jobs:
           name: gateway-console-traffic
           path: ${{ runner.temp }}/gateway-console.log
           if-no-files-found: warn
+  loopback-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Measure the two loopback configurations
+        run: deploy/gateway/demo.sh --benchmark "$RUNNER_TEMP/benchmark.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gateway-loopback-benchmark
+          path: ${{ runner.temp }}/benchmark.json
+          if-no-files-found: error
