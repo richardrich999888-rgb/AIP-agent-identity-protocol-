@@ -2,7 +2,7 @@ import { z } from "zod";
 import { byApi, canRead } from "../navigation";
 import { fail } from "./access";
 import type { Role, Bundle } from "../types";
-const cells = z.record(z.union([z.string(), z.number().finite(), z.boolean()]));
+const cells = z.record(z.string(), z.union([z.string(), z.number().finite(), z.boolean()]));
 const row = z.object({
   id: z.string(),
   name: z.string(),
@@ -82,15 +82,15 @@ const listing = z.object({
   pageSize: z.number().int().positive(),
   metrics: z.array(metric).optional(),
   trend: z.array(point).optional(),
-  stats: z.record(z.number().finite()).optional(),
+  stats: z.record(z.string(), z.number().finite()).optional(),
   summaries: z
-    .record(z.array(z.object({ name: z.string(), value: z.number().finite() })))
+    .record(z.string(), z.array(z.object({ name: z.string(), value: z.number().finite() })))
     .optional(),
   selected: row.optional(),
   references: z.array(row).optional(),
   sensors: z.array(row).optional(),
   groups: z.array(z.string()).optional(),
-  facets: z.record(z.array(z.string())).optional(),
+  facets: z.record(z.string(), z.array(z.string())).optional(),
 });
 export async function live(
   req: Request,

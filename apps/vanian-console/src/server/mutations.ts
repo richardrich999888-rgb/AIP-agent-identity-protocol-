@@ -15,6 +15,7 @@ import { exportBatch } from "./verification";
 import { fail, save, type Session } from "./access";
 const txt = z.string().trim().min(1).max(200);
 const rules = z.record(
+  z.string(),
   z.object({
     enabled: z.boolean(),
     condition: txt,
