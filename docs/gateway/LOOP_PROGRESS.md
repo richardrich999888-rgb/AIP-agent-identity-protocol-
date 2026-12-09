@@ -4,7 +4,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 
 | Task | Status | Acceptance |
 | --- | --- | --- |
-| G0 — Read and pin | BLOCKED | Pins, source notes, notices and CycloneDX reports verified. G-D7 remains open on the enabled host probe. |
+| G0 — Read and pin | BLOCKED | Pins, source notes, notices and CycloneDX reports verified. G-D7 remains open. The enabled Kubernetes probe has three HIGH findings. Its historical render has four. |
 | G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | DONE | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | DONE | Bind real AIP authority to verified identity. All six failure cases close. |
@@ -15,7 +15,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | G8 — Performance | DONE | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
 | G9 — Console read API | DONE | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
 
-The gateway implementation is on [draft PR 34](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/34). The console implementation is on [its separate branch](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/tree/claude/console-gateway-live). The open G0 release gate is G-D7. The enabled, host-scoped Sniffer Dog probe produces four Trivy HIGH findings. The implementation and measurement results for G1–G9 are recorded below. Acceptance does not certify an institution's deployment.
+The gateway implementation is on [draft PR 34](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/34). The console implementation is on [its separate branch](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/tree/claude/console-gateway-live). The open G0 release gate is G-D7. The fresh host-scoped Sniffer Dog probe render produces three Trivy HIGH findings. The October evidence retains its fourth finding. The implementation and measurement results for G1–G9 are recorded below. Acceptance does not certify an institution's deployment.
 
 ## Pass 1 — G0
 
@@ -334,3 +334,30 @@ On the four-CPU Intel Xeon 6975P-C runner, `deploy/gateway/demo.sh --benchmark "
 The retained source-workspace, native and benchmark ZIP digests respectively were `5f06e5543446aafdef105837dabbae9b0e38d0441dcb8a23e68ef3ca51d37ad4`, `414ca667e438f17196308f79976f6ad8d252805570eb774bc9668f5779e7c1b0` and `9ea48afcef774616629274aec9ce648373a18f63032d66c05b72ae6119751683`. Each matched its GitHub artifact before analysis.
 
 The final SARIF still contains exactly four HIGH findings on the historical enabled probe render: KSV-0009, KSV-0010, KSV-0118 and KSV-0121. Its SHA-256 matches the current chart's enabled render as recorded in pass 12. Dependency audit and secret scanning passed. G-D7 remains open and G0 remains BLOCKED. G1 through G9 are DONE. No new defect was observed in this qualification. [Final Security workflow](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48239758117)
+
+## G0 follow-up — explicit probe seccomp and measured host access
+
+**G0 BLOCKED, G-D7 OPEN.** Commit `70a733e66d517ee6c682c3ffae60460b06d70fa8` ports the pod-level RuntimeDefault setting and focused packaging regression from [PR #17](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/17). On the earlier gateway head the new assertion failed once. The chart now sets the profile on the probe pod. The node runtime still determines which syscalls it permits. Commit `0212eccc4646f2240888d3b3be17bfcdff07d377` adds the comparison and the CI step. The evidence commit is available with `git log -1 --format=%H -- docs/gateway/evidence/probe-seccomp`.
+
+| Helm 3.18.6 manifest checked with Trivy 0.77.0 | Resources | HIGH / CRITICAL | Exit | HIGH rules |
+| --- | ---: | ---: | ---: | --- |
+| Archived October probe + collector | 4 | 4 / 0 | 1 | KSV-0009, KSV-0010, KSV-0118, KSV-0121 |
+| Fresh enabled probe + collector | 4 | 3 / 0 | 1 | KSV-0009, KSV-0010, KSV-0121 |
+| Fresh collector only | 3 | 0 / 0 | 0 | None |
+
+Run `bash validation/enterprise/scan_probe_profiles.sh /tmp/vanian-probe-scan-01` from the checkout with these CLIs on PATH and a new output directory. Overall exit was 1. All three scans used secret and misconfiguration checks with the embedded release policy and an isolated cache. The original archive SHA-256 is `e5efc92b55a62f799174498ff0ef11003d3ea18487b71e1f0e5b005bef8ba5ed`. The fresh enabled render SHA-256 is `7cf78791b70c2fa85b8f1d977264ea8bcf684829ac657ee12f6ccf94c60f35b0`. The fresh collector-only render contains one Deployment, its Service and its PVC. The collector-only result measures that manifest's configuration. Separate host sensing and evidence delivery need deployment qualification.
+
+The whole-checkout scan used `git archive 0212eccc4646f2240888d3b3be17bfcdff07d377` (tree `5427a9dfc1df0af8514e4d9e545f5f674f928603`), extracted to an empty directory, and `trivy fs --cache-dir "$FRESH_CACHE" --offline-scan --skip-check-update --scanners secret,misconfig --severity CRITICAL,HIGH --exit-code 1 --format sarif --output "$REPORT" .`. It found all four historical HIGH rules, zero CRITICAL and zero secret findings. The existing repository-wide CI check continues to run. Its new follow-up step scans actual rendered Kubernetes manifests even when that original scan fails. [Scanned manifests, raw SARIF, logs and regression output](evidence/probe-seccomp/trivy-reports.zip)
+
+The three active findings are host networking, the host PID namespace and hostPath volumes. The probe has read-only mounts for tracefs, procfs and cgroups and a separate writable hostPath for its transport state. The Kubernetes template is opt-in. In a negative startup control, the real `aip-probe` binary was configured with the chart's `sched,cgroup,sockstate,connector` set on a local runner with zero effective capabilities and no tracefs mount. It exited 1 at sched initialization. Coverage from a Kubernetes node with RuntimeDefault remains unverified. [Probe code](../../../aip-standalone/aip-probe/src/main.rs) · [Chart qualification notes](../../../deploy/enterprise/kubernetes/README.md)
+
+| Command | Local result |
+| --- | --- |
+| `python3 -B validation/enterprise/test_packaging.py` | 16 passed, 0 failed. |
+| `cargo build --locked --release -p aip-probe -p aip-collector -p aip-observe-verify`, then `python3 -B validation/enterprise/test_deb.py` | 13 passed, 0 failed. Initial discovery before building the required release executables stopped during setup with 0 tests. |
+| `cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Both exited 0. |
+| `cargo test --locked -p aip-gateway -p aip-gateway-dp` | 8 test binaries, 2 doctest targets, 9 passed, 0 failed, 0 ignored. |
+| `deploy/gateway/demo.sh --evidence "$OUT/gd7-single-call.json"` | 8 agent calls, 5 blocked, 3 reached the tool. Including the 8 direct boundary checks, [16 signed request and 3 signed response receipts](evidence/probe-seccomp/single-call.json.gz). |
+| `cargo test --workspace --locked --no-fail-fast` | 310 test binaries, 56 doctest targets, 3,469 passed, 1 failed, 10 ignored, exit 101. This local host denied BPF loading in the existing G-D4 kernel verifier case. [Full output](evidence/probe-seccomp/local-workspace.log.gz) |
+
+No new defect was observed. The next G0 decision is the target deployment for host observation and the owner’s disposition of the immutable historical findings. No finding has an exception. G1–G9 remain DONE.
