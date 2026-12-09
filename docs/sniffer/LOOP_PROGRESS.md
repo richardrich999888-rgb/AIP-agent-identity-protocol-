@@ -16,7 +16,7 @@ binaries, 2643 passed, 0 failed, 6 ignored.
 | Task | Status | Evidence |
 |---|---|---|
 | S1 Same-run join on a real framework agent (LangGraph + pinned 7B), sealed run10 (run7 failed, D7) | DONE | Sealed run10 at 680e571, commit decf4a8: `AGENT=langgraph MODEL=qwen2.5:7b-instruct-q4_K_M SCENARIOS="honest compromised exec-honest exec-rogue write-honest write-rogue" integrations/moat/run.sh integrations/moat/results/run10-langgraph-7b-same-run 5` -> runs=30 failures=0; 30/30 `VERIFIED-SIGNED` by a separate verify process; 420 signed verdicts, 420 bundles; 200/200 authorized VERIFIED_EXECUTION; 20/20 rogue effects UNATTRIBUTED_EFFECT; seal 766/766 (`verify_seal.py`). Re-verified from the committed files: 30/30. Defects D6 (fixed 4ec2373), D7 (81674fa), D8 (978492f). Tests: live_scenarios 12 consecutive full runs 168/168; live_cutoff 14/14; sealed_records 7/7; signed_verdicts 10/10; Python check_run 9, prepare_moat_model 11, agent_langgraph 11, warm_model 7, verify_seal 7. Gate at e83f3fb: `cargo test --workspace --no-fail-fast` 359 binaries, 3459 passed, 0 failed, 10 ignored (pre-existing). Docs e83f3fb: PRODUCT_READINESS (same-run row: moat harness path PASSED, no gateway leg, product chain still not integrated), MOAT_EVIDENCE, moat T6 DONE by reference. |
-| S2 Collector on a genuinely separate host, sealed run8 | TODO | |
+| S2 Collector on a genuinely separate host, sealed run8 | BLOCKED | **Reason:** no second host. This session has one Linux VM (one boot_id, one machine_id); another process, container or namespace on it is not a second host (rule 1), and provisioning a VM costs money, which needs owner approval (rule 8). run8 stays reserved and unsealed. **Delivered at 9d615e6:** `deploy/pilot/two_host_acceptance.sh`, `two_host_check.py` (12 tests: `python3 -m unittest deploy/pilot/test_two_host_check.py` -> 12 OK), runbook `deploy/pilot/TWO_HOST_ACCEPTANCE.md`. The script fails closed on one host: same boot_id/machine_id, an endpoint that is loopback or an address of A, or a signed archive binding a process with B's boot id. **Self-tests:** pointed at this machine without the rehearsal flag -> exit 1 at step 1 (distinctness FAIL). Rehearsal (`TWO_HOST_REHEARSAL_SAME_HOST=1`, ssh replaced by a local shell wrapper, `AIP_COLLECTOR_REQUIRE_SYNCED_CLOCK=0`): exit 3, 11/11 non-distinctness stages PASS (identical collector sha256 on both sides; Noise-NK connect; B signed health after workload; key custody; offline `aip-observe-verify` VERIFIED; deleted-record control NOT VERIFIED), the 3 distinctness checks recorded as not established, seal 18/18 verifies. Rehearsal output is not committed: it is not a result. Rehearsal found D9 (fixed in 9d615e6). **To unblock, on host A as root:** `COLLECTOR_SSH=<user>@<hostB> COLLECTOR_ENDPOINT=<hostB-ip>:8443 deploy/pilot/two_host_acceptance.sh validation/two_host/results/run8-two-host` (B: same arch, Python 3, chrony synced, TCP 8443 reachable from A, key-based SSH). Pass = exit 0. A pass does not show independent administration of B or hardware key custody (runbook). **Gate:** no Rust changed since the e83f3fb gate (359 binaries, 3459 passed, 0 failed, 10 ignored); `integrations/` not touched. |
 | S3 Live coverage monitor behind `/v1/coverage` | TODO | |
 | S4 Close payload substitution (content digest bound), sealed run9 | TODO | |
 | S5 Clean-host install of the Debian packages | TODO | |
@@ -167,6 +167,18 @@ Numbering continues from the moat loop (D1-D4).
   checkout: run1 101/101 (81 present, 20 re-derived), run2 same, run3
   same, run4 same, run5 166/166 (136, 30), run6 366/366 (316, 50), run7
   10/10 present.
+
+- **D9 (two-host script, FIXED in 9d615e6, found by rehearsal before any
+  real run):** (a) the final verdict lines were appended to `transcript.txt`
+  after `SHA256SUMS` was written, so the first rehearsal's seal failed
+  (`transcript.txt: FAILED`); the seal now runs last. (b) The collector was
+  started with `cd "$RB" && env ... nohup aip-collector & echo $! >
+  collector.pid`; `&` backgrounds the whole `cd && ...` list, so the pid
+  file was written in the caller's directory (the SSH login directory on a
+  real host B; the repository root in rehearsal) and the cleanup trap could
+  not stop the collector. Fixed with a brace group and an absolute pid
+  path. Regression: rehearsal 3 left no pid file outside `$RB` and the trap
+  stopped the collector without outside help; its seal verifies.
 
 ## Notes
 
