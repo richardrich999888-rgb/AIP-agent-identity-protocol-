@@ -1,0 +1,2397 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:github/0x4d31/galah@8f77b85e892731cf1402963d8121c79fef0e59c7",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/0x4D31/galah"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "0x4D31/galah",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/0x4d31/galah@8f77b85e892731cf1402963d8121c79fef0e59c7",
+      "type": "application",
+      "version": "8f77b85e892731cf1402963d8121c79fef0e59c7"
+    },
+    {
+      "bom-ref": "pkg:github/a2aproject/a2a-inspector@febbdddc442dec393597fb6583f5ad70b3cb4210",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/a2aproject/a2a-inspector"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "a2aproject/a2a-inspector",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/a2aproject/a2a-inspector@febbdddc442dec393597fb6583f5ad70b3cb4210",
+      "type": "application",
+      "version": "febbdddc442dec393597fb6583f5ad70b3cb4210"
+    },
+    {
+      "bom-ref": "pkg:github/agent-threat-rule/agent-threat-rules@9e5792e5800d2f22b163e79e55c8e346ee908d75",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Agent-Threat-Rule/agent-threat-rules"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "Agent-Threat-Rule/agent-threat-rules",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/agent-threat-rule/agent-threat-rules@9e5792e5800d2f22b163e79e55c8e346ee908d75",
+      "type": "library",
+      "version": "9e5792e5800d2f22b163e79e55c8e346ee908d75"
+    },
+    {
+      "bom-ref": "pkg:github/agentgateway/agentgateway@dffe42ab7be6017813aa34d1e4c801f18e0835e2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/agentgateway/agentgateway"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "agentgateway/agentgateway",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "image"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/agentgateway/agentgateway@dffe42ab7be6017813aa34d1e4c801f18e0835e2",
+      "type": "container",
+      "version": "dffe42ab7be6017813aa34d1e4c801f18e0835e2"
+    },
+    {
+      "bom-ref": "pkg:github/agentops-ai/tokencost@e7f7c1928084af55bb4955102327982401ed8649",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AgentOps-AI/tokencost"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "AgentOps-AI/tokencost",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/agentops-ai/tokencost@e7f7c1928084af55bb4955102327982401ed8649",
+      "type": "library",
+      "version": "e7f7c1928084af55bb4955102327982401ed8649"
+    },
+    {
+      "bom-ref": "pkg:github/ai4bharat/indicbert@4890441925986d4523aa1c8fe01c6dfa06abe7cd",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AI4Bharat/IndicBERT"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "AI4Bharat/IndicBERT",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ai4bharat/indicbert@4890441925986d4523aa1c8fe01c6dfa06abe7cd",
+      "type": "library",
+      "version": "4890441925986d4523aa1c8fe01c6dfa06abe7cd"
+    },
+    {
+      "bom-ref": "pkg:github/ai4bharat/indiclid@e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AI4Bharat/IndicLID"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "AI4Bharat/IndicLID",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "README.md"
+        }
+      ],
+      "purl": "pkg:github/ai4bharat/indiclid@e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8",
+      "type": "library",
+      "version": "e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8"
+    },
+    {
+      "bom-ref": "pkg:github/ai4bharat/indictrans2@4f08e39cc6bf13cd62e2445dc725f22bff1a9219",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AI4Bharat/IndicTrans2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "AI4Bharat/IndicTrans2",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ai4bharat/indictrans2@4f08e39cc6bf13cd62e2445dc725f22bff1a9219",
+      "type": "library",
+      "version": "4f08e39cc6bf13cd62e2445dc725f22bff1a9219"
+    },
+    {
+      "bom-ref": "pkg:github/ai4bharat/indicxlit@802803ee0afc7a8703815bb3eb79f99f061797a1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AI4Bharat/IndicXlit"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "AI4Bharat/IndicXlit",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ai4bharat/indicxlit@802803ee0afc7a8703815bb3eb79f99f061797a1",
+      "type": "library",
+      "version": "802803ee0afc7a8703815bb3eb79f99f061797a1"
+    },
+    {
+      "bom-ref": "pkg:github/anthropic-experimental/sandbox-runtime@0bbebed0aa9a8e628dc4df8bc30293550a1988eb",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anthropic-experimental/sandbox-runtime"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "anthropic-experimental/sandbox-runtime",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/anthropic-experimental/sandbox-runtime@0bbebed0aa9a8e628dc4df8bc30293550a1988eb",
+      "type": "library",
+      "version": "0bbebed0aa9a8e628dc4df8bc30293550a1988eb"
+    },
+    {
+      "bom-ref": "pkg:github/anthropics/honeytokens@0d5f487b015e1bda2c2cf1b226384908334f43a0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/anthropics/honeytokens"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "anthropics/honeytokens",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/anthropics/honeytokens@0d5f487b015e1bda2c2cf1b226384908334f43a0",
+      "type": "library",
+      "version": "0d5f487b015e1bda2c2cf1b226384908334f43a0"
+    },
+    {
+      "bom-ref": "pkg:github/apache/superset@1edcd9743f9d14ddb04283263b02b143193c8d62",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/apache/superset"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "apache/superset",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE.txt"
+        }
+      ],
+      "purl": "pkg:github/apache/superset@1edcd9743f9d14ddb04283263b02b143193c8d62",
+      "type": "application",
+      "version": "1edcd9743f9d14ddb04283263b02b143193c8d62"
+    },
+    {
+      "bom-ref": "pkg:github/atomburstofficial/geiger@f8b8edbdbd18c3714022a2f5f84707f78a03006f",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Atomburstofficial/geiger"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "Atomburstofficial/geiger",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/atomburstofficial/geiger@f8b8edbdbd18c3714022a2f5f84707f78a03006f",
+      "type": "library",
+      "version": "f8b8edbdbd18c3714022a2f5f84707f78a03006f"
+    },
+    {
+      "bom-ref": "pkg:github/azure/pyrit@bec7cb5d6089481d75fb8df143793de3da6905f5",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Azure/PyRIT"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "Azure/PyRIT",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/azure/pyrit@bec7cb5d6089481d75fb8df143793de3da6905f5",
+      "type": "library",
+      "version": "bec7cb5d6089481d75fb8df143793de3da6905f5"
+    },
+    {
+      "bom-ref": "pkg:github/cfgaudit/cfgaudit@f76fd2f523a36fbddbaa4c050d15d064b82d7569",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/cfgaudit/cfgaudit"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "cfgaudit/cfgaudit",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/cfgaudit/cfgaudit@f76fd2f523a36fbddbaa4c050d15d064b82d7569",
+      "type": "library",
+      "version": "f76fd2f523a36fbddbaa4c050d15d064b82d7569"
+    },
+    {
+      "bom-ref": "pkg:github/cisco-ai-defense/a2a-scanner@3d0ef5eeb941b948b0d0983741ece66dd490c609",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/cisco-ai-defense/a2a-scanner"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "cisco-ai-defense/a2a-scanner",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/cisco-ai-defense/a2a-scanner@3d0ef5eeb941b948b0d0983741ece66dd490c609",
+      "type": "library",
+      "version": "3d0ef5eeb941b948b0d0983741ece66dd490c609"
+    },
+    {
+      "bom-ref": "pkg:github/cisco-ai-defense/aibom@93ea541da490cc81394efa536fec9ab4de5c3e1e",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/cisco-ai-defense/aibom"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "cisco-ai-defense/aibom",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/cisco-ai-defense/aibom@93ea541da490cc81394efa536fec9ab4de5c3e1e",
+      "type": "library",
+      "version": "93ea541da490cc81394efa536fec9ab4de5c3e1e"
+    },
+    {
+      "bom-ref": "pkg:github/cisco-ai-defense/mcp-scanner@d755830b5c1d707ab8cec01322f0f42819278a34",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/cisco-ai-defense/mcp-scanner"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "cisco-ai-defense/mcp-scanner",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/cisco-ai-defense/mcp-scanner@d755830b5c1d707ab8cec01322f0f42819278a34",
+      "type": "library",
+      "version": "d755830b5c1d707ab8cec01322f0f42819278a34"
+    },
+    {
+      "bom-ref": "pkg:github/cisco-ai-defense/model-provenance-kit@751c96ad59ed9254740d9b8f0a74fe0352bc1a2b",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/cisco-ai-defense/model-provenance-kit"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "cisco-ai-defense/model-provenance-kit",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/cisco-ai-defense/model-provenance-kit@751c96ad59ed9254740d9b8f0a74fe0352bc1a2b",
+      "type": "library",
+      "version": "751c96ad59ed9254740d9b8f0a74fe0352bc1a2b"
+    },
+    {
+      "bom-ref": "pkg:github/comet-ml/opik@a9184e21cbfda8bf3e0e3f9a0bdc1c8c6fa979b6",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/comet-ml/opik"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "comet-ml/opik",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/comet-ml/opik@a9184e21cbfda8bf3e0e3f9a0bdc1c8c6fa979b6",
+      "type": "application",
+      "version": "a9184e21cbfda8bf3e0e3f9a0bdc1c8c6fa979b6"
+    },
+    {
+      "bom-ref": "pkg:github/dfir-iris/iris-web@37c5521ac009bd018a2fac7bc01d70735d130c6c",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/dfir-iris/iris-web"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-3.0-only"
+          }
+        }
+      ],
+      "name": "dfir-iris/iris-web",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "service-only"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE.txt"
+        }
+      ],
+      "purl": "pkg:github/dfir-iris/iris-web@37c5521ac009bd018a2fac7bc01d70735d130c6c",
+      "type": "application",
+      "version": "37c5521ac009bd018a2fac7bc01d70735d130c6c"
+    },
+    {
+      "bom-ref": "pkg:github/eunomia-bpf/agentsight@23cb283e46260e5aef9f8dc1d197f4b23d8ca2ed",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/eunomia-bpf/agentsight"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "eunomia-bpf/agentsight",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/eunomia-bpf/agentsight@23cb283e46260e5aef9f8dc1d197f4b23d8ca2ed",
+      "type": "library",
+      "version": "23cb283e46260e5aef9f8dc1d197f4b23d8ca2ed"
+    },
+    {
+      "bom-ref": "pkg:github/garagon/aguara@f00279b72ca83c16cca94a2445fbef2267647e1b",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/garagon/aguara"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "garagon/aguara",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/garagon/aguara@f00279b72ca83c16cca94a2445fbef2267647e1b",
+      "type": "library",
+      "version": "f00279b72ca83c16cca94a2445fbef2267647e1b"
+    },
+    {
+      "bom-ref": "pkg:github/getprobo/probo@0c96122365d23ba87297907352e040f494792309",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/getprobo/probo"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "getprobo/probo",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/getprobo/probo@0c96122365d23ba87297907352e040f494792309",
+      "type": "application",
+      "version": "0c96122365d23ba87297907352e040f494792309"
+    },
+    {
+      "bom-ref": "pkg:github/googlecloudplatform/activation-model-scanner@cd5afc001301ef82ad6cbec231569a393c68aa54",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/GoogleCloudPlatform/activation-model-scanner"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "GoogleCloudPlatform/activation-model-scanner",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/googlecloudplatform/activation-model-scanner@cd5afc001301ef82ad6cbec231569a393c68aa54",
+      "type": "library",
+      "version": "cd5afc001301ef82ad6cbec231569a393c68aa54"
+    },
+    {
+      "bom-ref": "pkg:github/harshgupta2125/indpy@132553c97c8c0813058c23b75aab54483177b7ca",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/harshgupta2125/Indpy"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "harshgupta2125/Indpy",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/harshgupta2125/indpy@132553c97c8c0813058c23b75aab54483177b7ca",
+      "type": "library",
+      "version": "132553c97c8c0813058c23b75aab54483177b7ca"
+    },
+    {
+      "bom-ref": "pkg:github/hiepler/euconform@b4d02b76843cf55e901133097662e34045c0a737",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/hiepler/euconform"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "hiepler/euconform",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/hiepler/euconform@b4d02b76843cf55e901133097662e34045c0a737",
+      "type": "library",
+      "version": "b4d02b76843cf55e901133097662e34045c0a737"
+    },
+    {
+      "bom-ref": "pkg:github/ibm/compliance-trestle@a3d3537850e8f4327f718633690a30727f8daad8",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/IBM/compliance-trestle"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "IBM/compliance-trestle",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ibm/compliance-trestle@a3d3537850e8f4327f718633690a30727f8daad8",
+      "type": "library",
+      "version": "a3d3537850e8f4327f718633690a30727f8daad8"
+    },
+    {
+      "bom-ref": "pkg:github/isartor-ai/isartor@f830051d1804345b6712efc170d48c6dfea3820c",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/isartor-ai/Isartor"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "isartor-ai/Isartor",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/isartor-ai/isartor@f830051d1804345b6712efc170d48c6dfea3820c",
+      "type": "library",
+      "version": "f830051d1804345b6712efc170d48c6dfea3820c"
+    },
+    {
+      "bom-ref": "pkg:github/keycloak/keycloak@f8cddc3096b0661347bbf3c41dab1b21857c6373",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/keycloak/keycloak"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "keycloak/keycloak",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE.txt"
+        }
+      ],
+      "purl": "pkg:github/keycloak/keycloak@f8cddc3096b0661347bbf3c41dab1b21857c6373",
+      "type": "application",
+      "version": "f8cddc3096b0661347bbf3c41dab1b21857c6373"
+    },
+    {
+      "bom-ref": "pkg:github/killbill/killbill@e891cf3acf31b7aab9da27c1a8742b3246beda02",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/killbill/killbill"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "killbill/killbill",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/killbill/killbill@e891cf3acf31b7aab9da27c1a8742b3246beda02",
+      "type": "application",
+      "version": "e891cf3acf31b7aab9da27c1a8742b3246beda02"
+    },
+    {
+      "bom-ref": "pkg:github/kubernetes-sigs/agent-sandbox@e7b66b3f18ed09120684ba6aa95ec5c4f89ad8e1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kubernetes-sigs/agent-sandbox"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "kubernetes-sigs/agent-sandbox",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/kubernetes-sigs/agent-sandbox@e7b66b3f18ed09120684ba6aa95ec5c4f89ad8e1",
+      "type": "library",
+      "version": "e7b66b3f18ed09120684ba6aa95ec5c4f89ad8e1"
+    },
+    {
+      "bom-ref": "pkg:github/marquezproject/marquez@180f37b22387146187af1ef0279e3ee1d1ccd789",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/MarquezProject/marquez"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "MarquezProject/marquez",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/marquezproject/marquez@180f37b22387146187af1ef0279e3ee1d1ccd789",
+      "type": "library",
+      "version": "180f37b22387146187af1ef0279e3ee1d1ccd789"
+    },
+    {
+      "bom-ref": "pkg:github/marras0914/cordon@efec05496fa5b18561ff50e109bab8b4ae38704a",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/marras0914/cordon"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "marras0914/cordon",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/marras0914/cordon@efec05496fa5b18561ff50e109bab8b4ae38704a",
+      "type": "library",
+      "version": "efec05496fa5b18561ff50e109bab8b4ae38704a"
+    },
+    {
+      "bom-ref": "pkg:github/meta-llama/purplellama@ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/meta-llama/PurpleLlama"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "meta-llama/PurpleLlama",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "subtree"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LlamaFirewall/LICENSE"
+        }
+      ],
+      "purl": "pkg:github/meta-llama/purplellama@ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9",
+      "type": "library",
+      "version": "ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9"
+    },
+    {
+      "bom-ref": "pkg:github/microsoft/agent-governance-toolkit@2a3d2529f5ab5584dca18af397f9ef13b1dee27e",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/agent-governance-toolkit"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "microsoft/agent-governance-toolkit",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/microsoft/agent-governance-toolkit@2a3d2529f5ab5584dca18af397f9ef13b1dee27e",
+      "type": "library",
+      "version": "2a3d2529f5ab5584dca18af397f9ef13b1dee27e"
+    },
+    {
+      "bom-ref": "pkg:github/microsoft/presidio@b8b8a41f943e05f773db78de16f83c4589186c2d",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/presidio"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "microsoft/presidio",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/microsoft/presidio@b8b8a41f943e05f773db78de16f83c4589186c2d",
+      "type": "library",
+      "version": "b8b8a41f943e05f773db78de16f83c4589186c2d"
+    },
+    {
+      "bom-ref": "pkg:github/microsoft/wassette@8ad5d16147f4514cf9b3f03a2559e68abceb6adc",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/wassette"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "microsoft/wassette",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/microsoft/wassette@8ad5d16147f4514cf9b3f03a2559e68abceb6adc",
+      "type": "application",
+      "version": "8ad5d16147f4514cf9b3f03a2559e68abceb6adc"
+    },
+    {
+      "bom-ref": "pkg:github/mmaitre314/picklescan@5e7ab22cb5bc59c4276820df5153829db4c751e8",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/mmaitre314/picklescan"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "mmaitre314/picklescan",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/mmaitre314/picklescan@5e7ab22cb5bc59c4276820df5153829db4c751e8",
+      "type": "library",
+      "version": "5e7ab22cb5bc59c4276820df5153829db4c751e8"
+    },
+    {
+      "bom-ref": "pkg:github/n0tduck1e/theharbinger@375d25e17550729d4262b2447e2504d1548558a8",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/n0tduck1e/theharbinger"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "n0tduck1e/theharbinger",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/n0tduck1e/theharbinger@375d25e17550729d4262b2447e2504d1548558a8",
+      "type": "library",
+      "version": "375d25e17550729d4262b2447e2504d1548558a8"
+    },
+    {
+      "bom-ref": "pkg:github/nova-hunting/nova-framework@b91d2119e487f14f0628365d01a5369eadbba37b",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Nova-Hunting/nova-framework"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "Nova-Hunting/nova-framework",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENCE"
+        }
+      ],
+      "purl": "pkg:github/nova-hunting/nova-framework@b91d2119e487f14f0628365d01a5369eadbba37b",
+      "type": "library",
+      "version": "b91d2119e487f14f0628365d01a5369eadbba37b"
+    },
+    {
+      "bom-ref": "pkg:github/nvidia-nemo/guardrails@97ba4c16302735c78ac2acd48f349460015bf90f",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/NVIDIA-NeMo/Guardrails"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "NVIDIA-NeMo/Guardrails",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE.md"
+        }
+      ],
+      "purl": "pkg:github/nvidia-nemo/guardrails@97ba4c16302735c78ac2acd48f349460015bf90f",
+      "type": "library",
+      "version": "97ba4c16302735c78ac2acd48f349460015bf90f"
+    },
+    {
+      "bom-ref": "pkg:github/nvidia/garak@ec9cdb0b9a69f79df4fadfab9ad4baac8f3257d5",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/NVIDIA/garak"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "NVIDIA/garak",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/nvidia/garak@ec9cdb0b9a69f79df4fadfab9ad4baac8f3257d5",
+      "type": "library",
+      "version": "ec9cdb0b9a69f79df4fadfab9ad4baac8f3257d5"
+    },
+    {
+      "bom-ref": "pkg:github/nvidia/openshell@2b9b535669d7348d109ca3193a8114eb30d53435",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/NVIDIA/OpenShell"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "NVIDIA/OpenShell",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/nvidia/openshell@2b9b535669d7348d109ca3193a8114eb30d53435",
+      "type": "application",
+      "version": "2b9b535669d7348d109ca3193a8114eb30d53435"
+    },
+    {
+      "bom-ref": "pkg:github/onecli/onecli@bd105989a1bb92aeccbc6cd914eaf9909fc59c40",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/onecli/onecli"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "onecli/onecli",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/onecli/onecli@bd105989a1bb92aeccbc6cd914eaf9909fc59c40",
+      "type": "application",
+      "version": "bd105989a1bb92aeccbc6cd914eaf9909fc59c40"
+    },
+    {
+      "bom-ref": "pkg:github/opencost/opencost@c6e05d606db882ef6d1bb01d51a32f2305443d37",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/opencost/opencost"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "opencost/opencost",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/opencost/opencost@c6e05d606db882ef6d1bb01d51a32f2305443d37",
+      "type": "application",
+      "version": "c6e05d606db882ef6d1bb01d51a32f2305443d37"
+    },
+    {
+      "bom-ref": "pkg:github/openlineage/openlineage@fd044ede02581cafa40af53f54e1f36fec1809a1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/OpenLineage/OpenLineage"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "OpenLineage/OpenLineage",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/openlineage/openlineage@fd044ede02581cafa40af53f54e1f36fec1809a1",
+      "type": "library",
+      "version": "fd044ede02581cafa40af53f54e1f36fec1809a1"
+    },
+    {
+      "bom-ref": "pkg:github/openmeterio/openmeter@159c48007a33ed0b444a5f6d8879f0ce92cf371c",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/openmeterio/openmeter"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "openmeterio/openmeter",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/openmeterio/openmeter@159c48007a33ed0b444a5f6d8879f0ce92cf371c",
+      "type": "application",
+      "version": "159c48007a33ed0b444a5f6d8879f0ce92cf371c"
+    },
+    {
+      "bom-ref": "pkg:github/ory/keto@f50b4892b31d01d736720c7ec358db9a1bd3e724",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ory/keto"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "ory/keto",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ory/keto@f50b4892b31d01d736720c7ec358db9a1bd3e724",
+      "type": "application",
+      "version": "f50b4892b31d01d736720c7ec358db9a1bd3e724"
+    },
+    {
+      "bom-ref": "pkg:github/owasp/agent-security-regression-harness@970158c10b7e36ae00f12de4ba2a41ca61acabca",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/OWASP/Agent-Security-Regression-Harness"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "OWASP/Agent-Security-Regression-Harness",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/owasp/agent-security-regression-harness@970158c10b7e36ae00f12de4ba2a41ca61acabca",
+      "type": "library",
+      "version": "970158c10b7e36ae00f12de4ba2a41ca61acabca"
+    },
+    {
+      "bom-ref": "pkg:github/owasp/www-project-agent-memory-guard@8431f8dc414900b0f909efd864c5653b27ea40a3",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/OWASP/www-project-agent-memory-guard"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "OWASP/www-project-agent-memory-guard",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE.md"
+        }
+      ],
+      "purl": "pkg:github/owasp/www-project-agent-memory-guard@8431f8dc414900b0f909efd864c5653b27ea40a3",
+      "type": "library",
+      "version": "8431f8dc414900b0f909efd864c5653b27ea40a3"
+    },
+    {
+      "bom-ref": "pkg:github/perplexityai/numbat@ddca6969e42d0dd3e1e30238ab01d5c66ac1d145",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/perplexityai/numbat"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "perplexityai/numbat",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/perplexityai/numbat@ddca6969e42d0dd3e1e30238ab01d5c66ac1d145",
+      "type": "application",
+      "version": "ddca6969e42d0dd3e1e30238ab01d5c66ac1d145"
+    },
+    {
+      "bom-ref": "pkg:github/praetorian-inc/augustus@0089bff718794371aec685ed7808bb20d23593c1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/praetorian-inc/augustus"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "praetorian-inc/augustus",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/praetorian-inc/augustus@0089bff718794371aec685ed7808bb20d23593c1",
+      "type": "application",
+      "version": "0089bff718794371aec685ed7808bb20d23593c1"
+    },
+    {
+      "bom-ref": "pkg:github/privacyshield-ai/privacy-firewall@c91bb1b7304eceb234e09234f85a50bdcdf69712",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/privacyshield-ai/privacy-firewall"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "privacyshield-ai/privacy-firewall",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/privacyshield-ai/privacy-firewall@c91bb1b7304eceb234e09234f85a50bdcdf69712",
+      "type": "application",
+      "version": "c91bb1b7304eceb234e09234f85a50bdcdf69712"
+    },
+    {
+      "bom-ref": "pkg:github/protectai/llm-guard@168c1034ffdb33837e7ae6fd6a16b80567c1be03",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/protectai/llm-guard"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "protectai/llm-guard",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/protectai/llm-guard@168c1034ffdb33837e7ae6fd6a16b80567c1be03",
+      "type": "library",
+      "version": "168c1034ffdb33837e7ae6fd6a16b80567c1be03"
+    },
+    {
+      "bom-ref": "pkg:github/protectai/modelscan@61fcec9c2a37c24c1fb12d84ede30fe248a364bd",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/protectai/modelscan"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "protectai/modelscan",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/protectai/modelscan@61fcec9c2a37c24c1fb12d84ede30fe248a364bd",
+      "type": "library",
+      "version": "61fcec9c2a37c24c1fb12d84ede30fe248a364bd"
+    },
+    {
+      "bom-ref": "pkg:github/rufat325/mcp-pin@bfb70ebee498acd7efdbb6450e68061d97782cdb",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/rufat325/mcp-pin"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "rufat325/mcp-pin",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/rufat325/mcp-pin@bfb70ebee498acd7efdbb6450e68061d97782cdb",
+      "type": "library",
+      "version": "bfb70ebee498acd7efdbb6450e68061d97782cdb"
+    },
+    {
+      "bom-ref": "pkg:github/sahiljagtap08/agentbudget@4a61a234c47fe664288d8f41c4838352007eb4a2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/sahiljagtap08/agentbudget"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "sahiljagtap08/agentbudget",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/sahiljagtap08/agentbudget@4a61a234c47fe664288d8f41c4838352007eb4a2",
+      "type": "library",
+      "version": "4a61a234c47fe664288d8f41c4838352007eb4a2"
+    },
+    {
+      "bom-ref": "pkg:github/stackonehq/defender@0641a1ca96a5548eeba550c80ac24eb799c05bcf",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/StackOneHQ/defender"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "StackOneHQ/defender",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/stackonehq/defender@0641a1ca96a5548eeba550c80ac24eb799c05bcf",
+      "type": "application",
+      "version": "0641a1ca96a5548eeba550c80ac24eb799c05bcf"
+    },
+    {
+      "bom-ref": "pkg:github/straja-ai/straja@3c73eba0a1142421ab11085c00ddcb36afd610f1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/straja-ai/straja"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "straja-ai/straja",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/straja-ai/straja@3c73eba0a1142421ab11085c00ddcb36afd610f1",
+      "type": "library",
+      "version": "3c73eba0a1142421ab11085c00ddcb36afd610f1"
+    },
+    {
+      "bom-ref": "pkg:github/sunblaze-ucb/progent@3e797539fbcd55b92459d627e29fdaef16b9089a",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/sunblaze-ucb/progent"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "sunblaze-ucb/progent",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/sunblaze-ucb/progent@3e797539fbcd55b92459d627e29fdaef16b9089a",
+      "type": "library",
+      "version": "3e797539fbcd55b92459d627e29fdaef16b9089a"
+    },
+    {
+      "bom-ref": "pkg:github/tenuo-ai/tenuo@c15cf5f1d4bc2a3f149e2052c4401efa58d5bfac",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/tenuo-ai/tenuo"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "tenuo-ai/tenuo",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/tenuo-ai/tenuo@c15cf5f1d4bc2a3f149e2052c4401efa58d5bfac",
+      "type": "library",
+      "version": "c15cf5f1d4bc2a3f149e2052c4401efa58d5bfac"
+    },
+    {
+      "bom-ref": "pkg:github/threatdefence/agentic-attack-detections@45971facd3aacd9e31b6d8458a2f373fc4c520c2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ThreatDefence/agentic-attack-detections"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "ThreatDefence/agentic-attack-detections",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/threatdefence/agentic-attack-detections@45971facd3aacd9e31b6d8458a2f373fc4c520c2",
+      "type": "library",
+      "version": "45971facd3aacd9e31b6d8458a2f373fc4c520c2"
+    },
+    {
+      "bom-ref": "pkg:github/traceloop/openllmetry@b0535964dfd488d7a562c00e4a2219b3d487d120",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/traceloop/openllmetry"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "traceloop/openllmetry",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/traceloop/openllmetry@b0535964dfd488d7a562c00e4a2219b3d487d120",
+      "type": "library",
+      "version": "b0535964dfd488d7a562c00e4a2219b3d487d120"
+    },
+    {
+      "bom-ref": "pkg:github/transparency-dev/tessera@2dcea566afeffa62a37371c54ddcf6846425204a",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/transparency-dev/tessera"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "transparency-dev/tessera",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/transparency-dev/tessera@2dcea566afeffa62a37371c54ddcf6846425204a",
+      "type": "library",
+      "version": "2dcea566afeffa62a37371c54ddcf6846425204a"
+    },
+    {
+      "bom-ref": "pkg:github/ukgovernmentbeis/inspect_ai@521da184c8dbf067b9a8b50ee3c3d537198ecd0d",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/UKGovernmentBEIS/inspect_ai"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "UKGovernmentBEIS/inspect_ai",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/ukgovernmentbeis/inspect_ai@521da184c8dbf067b9a8b50ee3c3d537198ecd0d",
+      "type": "library",
+      "version": "521da184c8dbf067b9a8b50ee3c3d537198ecd0d"
+    },
+    {
+      "bom-ref": "pkg:github/urchade/gliner@beb41b3839267952d0f063c04dd6236e9fd93a38",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/urchade/GLiNER"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "urchade/GLiNER",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "library"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/urchade/gliner@beb41b3839267952d0f063c04dd6236e9fd93a38",
+      "type": "library",
+      "version": "beb41b3839267952d0f063c04dd6236e9fd93a38"
+    },
+    {
+      "bom-ref": "pkg:github/vigil-soc/vigil@877f00b79ccc813893247afcea42346e586d867c",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Vigil-SOC/vigil"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "Vigil-SOC/vigil",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/vigil-soc/vigil@877f00b79ccc813893247afcea42346e586d867c",
+      "type": "application",
+      "version": "877f00b79ccc813893247afcea42346e586d867c"
+    },
+    {
+      "bom-ref": "pkg:github/zeek/zeek@00a265662deaa3b7bdc928c78741b13cdb80a35d",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/zeek/zeek"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "zeek/zeek",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "service"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "COPYING"
+        }
+      ],
+      "purl": "pkg:github/zeek/zeek@00a265662deaa3b7bdc928c78741b13cdb80a35d",
+      "type": "application",
+      "version": "00a265662deaa3b7bdc928c78741b13cdb80a35d"
+    },
+    {
+      "bom-ref": "pkg:github/zistica/korveo@a2482b0d112f0e121e06ba079f98ab7ef9df1526",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/zistica/korveo"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "zistica/korveo",
+      "properties": [
+        {
+          "name": "vanian:use",
+          "value": "reference"
+        },
+        {
+          "name": "vanian:licence-policy",
+          "value": "allowed"
+        },
+        {
+          "name": "vanian:licence-evidence",
+          "value": "LICENSE"
+        }
+      ],
+      "purl": "pkg:github/zistica/korveo@a2482b0d112f0e121e06ba079f98ab7ef9df1526",
+      "type": "library",
+      "version": "a2482b0d112f0e121e06ba079f98ab7ef9df1526"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "vanian-integration-upstreams",
+      "name": "vanian-integration-upstreams",
+      "type": "application",
+      "version": "97829469a446b6f9"
+    },
+    "timestamp": "2026-12-09T00:00:00Z"
+  },
+  "serialNumber": "urn:uuid:a1619137-ac2c-5705-84dc-dcb09b41ace2",
+  "specVersion": "1.6",
+  "version": 1
+}
