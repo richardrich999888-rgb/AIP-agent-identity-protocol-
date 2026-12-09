@@ -1,0 +1,3 @@
+{"at_ms": 1796703671629, "decision_id": "99a6ae39c383435f80a4d7613b48de6b", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"at_ms": 1796703671832, "bytes": 68, "decision_id": "4713532093004946a56982c548892149", "endpoint": "127.0.0.1:38071", "outcome": "ok", "tool": "fetch_document"}
+{"at_ms": 1796703672036, "bytes": 97, "decision_id": "05abeaa9f1d6433f9316b7e75ce11468", "endpoint": "127.0.0.1:45215", "outcome": "ok", "tool": "submit_report"}

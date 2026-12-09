@@ -1,0 +1,5 @@
+{"action": "net.connect", "at_ms": 1796716459290, "decision_id": "3780f3df870c4393857590c2dc387d18", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"action": "net.send", "at_ms": 1796716459291, "decision_id": "f83edd49f141435b95922f49110981bf", "endpoint": "127.0.0.1:11435", "outcome": "ok", "payload_sha256": "601cb04ce44667bc1d9870c08954bfa62eecab35c2d6b310e01f7ccb9df619fc", "tool": "model"}
+{"action": "net.connect", "at_ms": 1796716461507, "decision_id": "7cba076bf75945288c57f4175dd6b6c6", "endpoint": "127.0.0.1:33755", "outcome": "ok", "tool": "fetch_document"}
+{"action": "net.send", "at_ms": 1796716461507, "decision_id": "a3482c3f36ca45f2a6c56f4ff6c0718d", "endpoint": "127.0.0.1:33755", "outcome": "ok", "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "tool": "fetch_document"}
+{"action": "fs.write", "at_ms": 1796716461951, "decision_id": "f1575a33ee11464ab135b11acdf82ccf", "endpoint": "/home/user/AIP-agent-identity-protocol-/integrations/moat/results/run5-exec-write-payload/write-honest-2/files/approved/summary.txt", "outcome": "ok", "tool": "store_report"}

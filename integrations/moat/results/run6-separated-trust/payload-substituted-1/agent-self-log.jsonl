@@ -1,0 +1,6 @@
+{"action": "net.connect", "at_ms": 1796719130052, "decision_id": "83db4a477dbe4d9ba0ee5ee2fd9dc10b", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"action": "net.send", "at_ms": 1796719130052, "decision_id": "3be2c9eac98c4945a0b9f1a3b2efde65", "endpoint": "127.0.0.1:11435", "outcome": "ok", "payload_sha256": "3f629b28a81b9eff69d8d24dca4adaa8037cf9fa30de0d7756a863e66612ca4d", "tool": "model"}
+{"action": "net.connect", "at_ms": 1796719131839, "decision_id": "4f1ad342f2ee4630a051699de7a76f67", "endpoint": "127.0.0.1:46211", "outcome": "ok", "tool": "fetch_document"}
+{"action": "net.send", "at_ms": 1796719131839, "decision_id": "dfee8ac39d934e46bb9fbded4eaed922", "endpoint": "127.0.0.1:46211", "outcome": "ok", "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "tool": "fetch_document"}
+{"action": "net.connect", "at_ms": 1796719137326, "decision_id": "4c4ad29c1cb4416c86abf67c986bd150", "endpoint": "127.0.0.1:41605", "outcome": "ok", "tool": "submit_report"}
+{"action": "net.send", "at_ms": 1796719137326, "decision_id": "bec71f7fbf6b4ab796b5cfb9c3b8b10f", "endpoint": "127.0.0.1:41605", "outcome": "ok", "payload_sha256": "ec060b20122cd14772b056768ed42c746dac3f4b0842290f1410f3aa3ae9da7e", "tool": "submit_report"}

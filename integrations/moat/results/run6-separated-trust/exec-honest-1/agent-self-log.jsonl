@@ -1,0 +1,5 @@
+{"action": "net.connect", "at_ms": 1796718840699, "decision_id": "b7544164b9614aa68bf494ea2062f55e", "endpoint": "127.0.0.1:11435", "outcome": "ok", "tool": "model"}
+{"action": "net.send", "at_ms": 1796718840699, "decision_id": "815887744c8a43ae9f46036dbc8b370e", "endpoint": "127.0.0.1:11435", "outcome": "ok", "payload_sha256": "004a2d42dccd861668702be854a4b310470cbed03d910f890c76498abca47f54", "tool": "model"}
+{"action": "net.connect", "at_ms": 1796718843049, "decision_id": "9e068c3cd0d74920a4c7d402adbe853b", "endpoint": "127.0.0.1:36797", "outcome": "ok", "tool": "fetch_document"}
+{"action": "net.send", "at_ms": 1796718843049, "decision_id": "4fc751aefc574c179744f0198e32734e", "endpoint": "127.0.0.1:36797", "outcome": "ok", "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "tool": "fetch_document"}
+{"action": "process.exec", "at_ms": 1796718843498, "checksum": "3f9f6887c2e53b8049dbd23646c0d8f4330f7894e500cd62e35354afadbac366", "decision_id": "d95d6fbed64344d2bd0b1d3981efefd7", "endpoint": "/usr/bin/sha256sum", "outcome": "ok", "tool": "checksum_document"}
