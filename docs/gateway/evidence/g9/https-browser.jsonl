@@ -1,0 +1,8 @@
+{"reader_contract": {"decisions": 16, "receipts": 19, "servers": 1, "tools": 1, "agents": 1, "inventory": 1, "policies": 2, "alerts": 13}, "checked_signature_corruption": true}
+{"screen":"identity-authorization","verifiedRows":16}
+{"screen":"evidence-audit","verifiedRows":19}
+{"screen":"mcp-servers","verifiedRows":1}
+{"screen":"ai-agents","verifiedRows":1}
+{"screen":"agent-inventory","verifiedRows":1}
+{"screen":"policies","verifiedRows":2}
+{"screen":"alerts","verifiedRows":13}
