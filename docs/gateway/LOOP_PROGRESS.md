@@ -5,7 +5,7 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | Task | Status | Acceptance |
 | --- | --- | --- |
 | G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
-| G1 — Data structures | TODO | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
+| G1 — Data structures | BLOCKED | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
 | G2 — Smallest end-to-end | TODO | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | TODO | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | TODO | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
@@ -136,3 +136,11 @@ The PostgreSQL integration, Python SDK, RED suite, coverage, genuine-agent execu
 - **G-D6, FIXED.** The historical polling test searched all serialized evidence for the hexadecimal digits of the listener port. A collision in unrelated signed metadata caused the coverage failure. The test now exercises that collision explicitly and checks the signed observation fields and process identity directly.
 - **G-D7, OPEN.** Trivy returned four HIGH findings in `validation/enterprise/results/HELM_20261028T103133Z/template-enabled.yaml` at lines 33 and 43. Rule IDs are KSV-0009, KSV-0010, KSV-0118 and KSV-0121. The archived template has the same Git blob on the base and gateway branches. [SARIF archive](evidence/g0-repair/trivy.zip) · [Security run](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499071)
 - **G-D8, OPEN.** `cargo audit --ignore RUSTSEC-2026-0097` reported five vulnerabilities. `cargo deny check` failed on those five and one unmaintained dependency. The six denied advisories were RUSTSEC-2026-0543, -0620, -0626, -0649, -0650 and -0659. The base locks the same affected versions. Both checks used the repository's existing policy. [Findings](evidence/g0-repair/cargo-security-findings.txt.gz) · [CI job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48147499099/job/147765340260)
+
+## Pass 3 — G1 records
+
+Published record implementation `e8fc1f70be8f27c28e9558a0122355f88fb8b66d`. The five tagged golden vectors and receipt decoder live in `aip-standalone/aip-gateway`. `cargo fmt --all -- --check` and `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings` both passed. `cargo test -p aip-gateway --locked` ran 2 binaries and 1 doctest target, 7 passed, 0 failed, 0 ignored. There is no service binary at G1. [Output](evidence/g1/records.log.gz)
+
+On nightly 1.102.0 (3839a756d), cargo-fuzz 0.13.2 completed 10,000 seeded iterations on a working copy of the five vectors. The sandbox disallows LeakSanitizer’s process inspection at exit. The first invocation returned 1 after the iterations. Repeating with address checking and leak detection disabled returned 0. From the crate directory run `ASAN_OPTIONS=detect_leaks=0 cargo +nightly fuzz run receipt_decoder "$CROOT" -- -seed=1 -runs=10000 -max_len=262145` with `CROOT` a fresh copy of `tests/vectors`. [First output](evidence/g1/local-fuzz-lsan.log.gz) · [Second output](evidence/g1/local-fuzz-asan.log.gz)
+
+G1 awaits the [hosted workspace gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48230972498). Next independent pass is G2.
