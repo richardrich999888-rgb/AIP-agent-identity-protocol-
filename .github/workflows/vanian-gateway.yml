@@ -22,3 +22,31 @@ jobs:
           name: gateway-single-call
           path: ${{ runner.temp }}/single-call.json
           if-no-files-found: error
+  native-evidence:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Capture and verify the signed loopback scenarios
+        run: |
+          if ! mountpoint -q /sys/kernel/tracing; then sudo mount -t tracefs nodev /sys/kernel/tracing; fi
+          VANIAN_NATIVE=1 deploy/gateway/demo.sh --bundle-dir "$RUNNER_TEMP/native-gateway" --require-native
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-gateway"
+          target/debug/aip-moat verify --gateway "$RUNNER_TEMP/native-gateway/gateway-bundle.json" --anchors-from "$RUNNER_TEMP/native-gateway/anchors"
+          cd "$RUNNER_TEMP/native-gateway"
+          sha256sum anchors/gateway.json gateway-bundle.json verification.json collector.log > SHA256SUMS
+      - name: Retain the capture including failures
+        if: always()
+        run: if sudo test -d "$RUNNER_TEMP/native-gateway"; then sudo chmod -R a+rX "$RUNNER_TEMP/native-gateway"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-native-evidence
+          path: ${{ runner.temp }}/native-gateway
+          if-no-files-found: error

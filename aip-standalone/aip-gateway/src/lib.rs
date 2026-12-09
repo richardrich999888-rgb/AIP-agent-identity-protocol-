@@ -1,4 +1,5 @@
 //! Versioned, bounded records for the external MCP decision point.
+pub mod signed;
 use aip_crypto::sha256;
 use aip_mcp_gateway::canonical_json_bytes;
 use serde::{Deserialize, Serialize};

@@ -6,12 +6,12 @@ Base: `origin/claude/sniffer-dog-submission-vvbzcu` at `3acd02552150e2c5f683baa1
 | --- | --- | --- |
 | G0 — Read and pin | BLOCKED | Pin both upstreams and the gateway image. Document ExtMcp from source. Add notices and a CycloneDX SBOM step. |
 | G1 — Data structures | DONE | Five canonical record types, golden vectors, reason codes and a decoder fuzz target. |
-| G2 — Smallest end-to-end | BLOCKED | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
+| G2 — Smallest end-to-end | DONE | One real agent and tool, a working ExtMcp service, signed receipts and a one-command demonstration. |
 | G3 — AIP authorisation | BLOCKED | Bind real AIP authority to verified identity. All six failure cases close. |
 | G4 — Inventory and fingerprints | BLOCKED | Collect tools/list, store fingerprints and block changed tools pending reapproval. |
 | G5 — Scanner approval | BLOCKED | YARA-only sidecar with verified egress isolation, signed approvals, clean and poisoned fixtures. |
 | G6 — Policies | BLOCKED | Sign, simulate, activate and roll back versioned policies. Record the decision in each receipt. |
-| G7 — Evidence and reconciliation | TODO | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
+| G7 — Evidence and reconciliation | BLOCKED | Verify bundles offline and retain the direct-call and payload-mismatch evidence. Check D6 before sealing. |
 | G8 — Performance | TODO | Measure p50, p99 and throughput with and without ExtMcp. Report the 100 calls/s loopback result. |
 | G9 — Console read API | TODO | Contract-tested read endpoints and seven screens driven by real traffic on the separate console branch. |
 
@@ -188,3 +188,13 @@ G5 published at `0edba24f0f44cbefdfd8042dcc863ba20ec41ad2`. The offline `aip-gat
 `cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp` ran 7 binaries and 2 doctest targets, 9 passed, 0 failed, 0 ignored. `deploy/gateway/demo.sh --evidence policy-run.json` exercised eight agent calls, eight additional negative gRPC checks, three upstream dispatches and 19 verified call receipts. The v2 simulation predicted two policy changes over two historical calls. v1 stayed active until explicit activation. A real call received POLICY_DENIED under v2. Rollback to v1 restored the echo. [Signed policies and traffic](evidence/g6/policy-run.json.gz)
 
 Next is G7. The Sniffer Dog ledger records D6 fixed in `4ec2373`.
+
+## Pass 9 — G7 offline verification and live routes
+
+G6 published at `47567de6ca5afa595e8c7308e0b8dc09de6307e1`. G2 passed its [hosted workspace gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48231841549/job/148057336571) with 306 binaries and 56 doctest targets. Debug had 3,467 passed, 0 failed, 10 ignored and release had 3,469 passed, 0 failed, 8 ignored. Its [real MCP integration](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48231841690) passed.
+
+`deploy/gateway/demo.sh --bundle-dir ./local-bundle` used a separate upstream witness process, two authorized parameter sets and an isolated receipt database. A report with an extra appendix reproduced the run5 substitution at the MCP boundary. A separate agent connection also reached the loopback server directly. The verifier authenticated 17 request and 3 response receipts, found one payload digest mismatch, and rejected deletion from the signed gateway checkpoint. This host lacks tracefs. Its bypass verdict is CANNOT_PROVE. [Complete local bundle and collector diagnostic](evidence/g7/local-bundle.zip)
+
+To verify offline, unpack the archive and run `aip-moat verify --gateway gateway-bundle.json --anchors-from anchors`. Hold the public anchors separately in an operational deployment. The route mandates gateway-only access to the specified upstream. A bypass finding requires an independently signed upstream call without the decision header and its TCP peer address/port matched to the completed Sniffer Dog transition of the expectation-bound process. The ordinary AIP reconciliation is reported alongside the route finding. An absent or unbound event supplies no positive attribution.
+
+`cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` passed. `cargo test --locked -p aip-gateway -p aip-gateway-dp -p aip-moat --lib` ran three binaries, 38 passed, 0 failed, 0 ignored. The native job sets up tracefs and requires a positive peer/instance match; it retains failure evidence. D6 is fixed in the base. Next is G8.

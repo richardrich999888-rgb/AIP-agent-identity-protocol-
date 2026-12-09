@@ -6,6 +6,7 @@ license.workspace = true
 description = "Canonical VANIAN ExtMcp evidence and tool governance records"
 
 [dependencies]
+aip-types = { path = "../aip-types" }
 aip-crypto = { path = "../aip-crypto" }
 aip-mcp-gateway = { path = "../aip-mcp-gateway" }
 serde = { version = "1", features = ["derive"] }

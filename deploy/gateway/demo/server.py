@@ -40,8 +40,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "inputSchema": self.server.schema}]}
             elif method == "tools/call" and msg["params"]["name"] == "echo":
                 params = msg["params"]
-                self.server.calls.append({"params": params, "decision": self.headers.get("x-vanian-decision")})
-                result = {"content": [{"type": "text", "text": params["arguments"]["message"]}]}
+                result = {"content": [{"type": "text", "text": params["arguments"].get("message",params["arguments"].get("summary",""))}]}
+                self.server.calls.append({"params": params, "result":result, "decision": self.headers.get("x-vanian-decision"), "peer":f"{self.client_address[0]}:{self.client_address[1]}"})
             elif method == "ping":
                 result = {}
             else:
@@ -56,3 +56,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+
+if __name__ == "__main__":
+    import sys
+    import threading
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    key = Ed25519PrivateKey.generate()
+    srv = EchoServer()
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(json.dumps({"port":srv.server_port,"key":key.public_key().public_bytes_raw().hex()}),flush=True)
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "description" in msg:
+            srv.description = msg["description"]
+        snapshot = {"type":"vanian.gateway.upstream.v1","run_id":sys.argv[1],"port":srv.server_port,"calls":srv.calls.copy()}
+        data = json.dumps(snapshot,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
+        print(json.dumps({"snapshot":snapshot,"signature":key.sign(data).hex(),"description":srv.description}),flush=True)

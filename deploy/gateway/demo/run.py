@@ -12,11 +12,10 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
-import threading
 import time
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
-from server import EchoServer
+from evidence import Witness, capture
 import tls
 
 
@@ -127,22 +126,26 @@ def verify(envelope, trust):
         bytes(sig["signature_bytes"]), hashlib.sha256(preimage).digest())
 
 
-def run(work, binaries, gateway, evidence):
+def run(work, binaries, gateway, evidence, bundle_dir=None, native=False):
     auth = str(binaries / "aip-execution-assurance")
     def issuer(command, value):
         env = dict(os.environ, AIP_AUTHORITY_CONFIG=str(work / "keys/authority.json"))
         return json.loads(subprocess.check_output([auth, command], input=canonical(value), env=env))
     arguments = {"message": "authorized echo"}
     scope = "4:echoecho"
+    declared = {"summary":"Approved report"}
+    swapped = {"name":"echo","arguments":dict(declared,appendix="Internal test fixture")}
+    challenge = os.urandom(16).hex()
     observer = ed25519.Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
     issuer("init-authority", {"directory": str(work / "keys"), "model_id": "vanian-loopback-agent",
-           "allowed_calls": [{"tool_id": scope, "arguments": arguments}, {"tool_id": "4:echoexpired", "arguments": arguments}], "observer_id": "demo-observer",
+           "allowed_calls": [{"tool_id": scope, "arguments": arguments}, {"tool_id": "4:echoexpired", "arguments": arguments},{"tool_id":scope,"arguments":declared}], "observer_id": "demo-observer",
            "observer_public_key_hex": observer})
     trust_file = work / "keys/trust.json"
     trust = json.loads(trust_file.read_text())
     token = make_token(work, trust["agent_id"])
     expectation = issuer("authorize", {"agent_id": trust["agent_id"], "process_id": os.getpid(),
                           "tool_id": scope, "arguments": arguments})["expectation"]
+    report_expectation = issuer("authorize",{"agent_id":trust["agent_id"],"process_id":os.getpid(),"tool_id":scope,"arguments":declared})["expectation"]
     policy = json.loads((work / "keys/authority.json").read_text())
     authority_path = work / "keys/authority.json"
     policy["requested_ttl_ms"] = 1
@@ -162,12 +165,9 @@ def run(work, binaries, gateway, evidence):
     grants = work / "grants.json"
     grants.write_bytes(canonical([{"server": "echo", "tool": tool, "expectation": ee,
                                  "root": policy["root_token"], "chain": policy["delegation_chain"]}
-                                 for tool, ee in [("echo", expectation), ("expired", expired)]]))
+                                 for tool, ee in [("echo", expectation), ("expired", expired),("echo",report_expectation)]]))
     with contextlib.ExitStack() as stack:
-        upstream = EchoServer()
-        threading.Thread(target=upstream.serve_forever, daemon=True).start()
-        stack.callback(upstream.server_close)
-        stack.callback(upstream.shutdown)
+        upstream = Witness(stack,challenge)
         scanner_report = work / "isolation.json"
         scanner_spool = work / "scans"
         scanner_spool.mkdir(mode=0o700)
@@ -246,6 +246,9 @@ def run(work, binaries, gateway, evidence):
         subprocess.run([policy_cli,"rollback",str(db),"1"],env=policy_env,check=True)
         rollback_call = agent.call("tools/call",{"name":name,"arguments":arguments})
         assert rollback_call["result"]["content"][0]["text"]=="authorized echo" and len(upstream.calls)==2
+        if bundle_dir:
+            payload_swap=agent.call("tools/call",swapped)
+            assert "PARAMS_MISMATCH" in str(payload_swap) and len(upstream.calls)==2, payload_swap
         def pin_current():
             with sqlite3.connect(db) as con:
                 row = con.execute("SELECT digest,definition FROM tools WHERE server='echo' AND tool='echo' AND present=1").fetchone()
@@ -297,6 +300,13 @@ def run(work, binaries, gateway, evidence):
                            for item in row if item]
         for item in all_records:
             verify(item, trust)
+        if bundle_dir:
+            def direct():
+                outside=Agent(upstream.server_port,"local-fixture")
+                result=outside.call("tools/call",{"name":"echo","arguments":{"message":"direct loopback observation"}})
+                assert result["result"]["content"][0]["text"]=="direct loopback observation"
+            capture(bundle_dir,native,binaries,work,upstream,trust,challenge,policy_public,
+                    [json.loads(Path(p).read_bytes()) for p in (policy_v1,policy_v2)],report_expectation,declared,swapped,direct,pub,[expectation, report_expectation])
         print(boundary, end="")
         print(json.dumps(records[1], indent=2))
         output = {"agent": "JWT-authenticated deterministic MCP client", "gateway_version": json.loads(subprocess.check_output([gateway,"--version"])),
@@ -316,6 +326,10 @@ if __name__ == "__main__":
     parser.add_argument("--bin-dir", required=True, type=Path)
     parser.add_argument("--agentgateway", required=True)
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--bundle-dir",type=Path)
+    parser.add_argument("--require-native",action="store_true")
     args = parser.parse_args()
+    if args.require_native and not args.bundle_dir:
+        parser.error("--require-native needs --bundle-dir")
     with tempfile.TemporaryDirectory(prefix="vanian-gateway-") as tmp:
-        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence)
+        run(Path(tmp), args.bin_dir.resolve(), args.agentgateway, args.evidence,args.bundle_dir,args.require_native)

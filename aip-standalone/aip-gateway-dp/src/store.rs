@@ -1,35 +1,11 @@
-use aip_crypto::{custody::Custodian, sha256, verify_ed25519};
+use aip_crypto::custody::Custodian;
 use aip_gateway::{Record, Verdict};
-use aip_types::Signature;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
 use std::{error::Error, path::Path, sync::Mutex};
 
 pub type Fallible<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SignedRecord {
-    pub record: Record,
-    pub signature: Signature,
-}
-
-impl SignedRecord {
-    pub fn issue(record: Record, id: &str, key: &dyn Custodian) -> Fallible<Self> {
-        let signature = key.sign(id, &record.canonical_bytes()?)?;
-        Ok(Self { record, signature })
-    }
-
-    pub fn verify(&self, id: &str, public: &[u8]) -> Fallible<()> {
-        if self.signature.signer_id != id
-            || self.signature.payload_hash != sha256(&self.record.canonical_bytes()?)
-            || !verify_ed25519(public, &self.signature)?
-        {
-            return Err("invalid record signature".into());
-        }
-        Ok(())
-    }
-}
+pub use aip_gateway::signed::SignedRecord;
 
 pub struct Store(pub Mutex<Connection>);
 
@@ -56,7 +32,7 @@ impl Store {
             db.execute_batch("BEGIN IMMEDIATE; ALTER TABLE tools ADD COLUMN scan BLOB; ALTER TABLE tools ADD COLUMN scan_verdict TEXT; COMMIT;")?;
         }
         db.execute_batch("CREATE TABLE IF NOT EXISTS scan_history(id INTEGER PRIMARY KEY,server TEXT NOT NULL,tool TEXT NOT NULL,approval BLOB NOT NULL) STRICT;")?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS policies(version INTEGER PRIMARY KEY,digest BLOB NOT NULL,signed BLOB NOT NULL) STRICT;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS call_approvals(decision BLOB PRIMARY KEY, signed BLOB NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS policies(version INTEGER PRIMARY KEY,digest BLOB NOT NULL,signed BLOB NOT NULL) STRICT;
             CREATE TABLE IF NOT EXISTS policy_history(id INTEGER PRIMARY KEY,version INTEGER NOT NULL) STRICT;")?;
         if !db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('calls') WHERE name='scan_clean')",
@@ -126,6 +102,7 @@ impl Store {
                 clean
             ],
         )?;
+        tx.execute("INSERT INTO call_approvals SELECT ?,scan FROM tools WHERE server=? AND tool=? AND present=1 AND scan IS NOT NULL",params![r.decision_id,r.server,r.tool])?;
         tx.commit()?;
         Ok(reason)
     }

@@ -36,3 +36,5 @@ pub mod servers;
 pub mod service;
 pub mod verdicts;
 pub mod verify;
+
+pub mod gateway;

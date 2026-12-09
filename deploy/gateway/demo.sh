@@ -20,9 +20,12 @@ if ! "$python" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import
   python="$cache/python/bin/python"
   "$python" -m pip install -q 'cryptography==46.0.6'
 fi
-cargo build --locked -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --bin aip-gateway-pin --bin aip-gateway-policy --example check_boundary
+cargo build --locked -p aip-moat --bin aip-moat -p aip-mcp-gateway --bin aip-execution-assurance -p aip-gateway-dp --bin aip-gateway-dp --bin aip-gateway-crl --bin aip-gateway-pin --bin aip-gateway-policy --bin aip-gateway-export --example check_boundary
 target_dir=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 scanner_setup=$(deploy/gateway/scanner/prepare.sh)
 export VANIAN_SCANNER_PYTHON="${scanner_setup%%$'\n'*}"
 export VANIAN_SCANNER_SOURCE="${scanner_setup#*$'\n'}"
+if [[ "${VANIAN_NATIVE:-0}" == 1 ]]; then
+  exec sudo env VANIAN_SCANNER_SOURCE="$VANIAN_SCANNER_SOURCE" VANIAN_SCANNER_PYTHON="$VANIAN_SCANNER_PYTHON" "$(command -v "$python")" deploy/gateway/demo/run.py --bin-dir "$target_dir/debug" --agentgateway "$gateway" "$@"
+fi
 exec "$python" deploy/gateway/demo/run.py --bin-dir "$target_dir/debug" --agentgateway "$gateway" "$@"

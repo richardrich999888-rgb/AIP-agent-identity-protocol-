@@ -10,6 +10,10 @@ name = "aip-moat"
 path = "src/bin/aip-moat.rs"
 
 [dependencies]
+aip-gateway = { path = "../aip-gateway" }
+aip-mcp-gateway = { path = "../aip-mcp-gateway" }
+aip-observe-verify = { path = "../aip-observe-verify" }
+hex = "0.4"
 aip-types = { path = "../aip-types" }
 aip-crypto = { path = "../aip-crypto" }
 aip-core = { path = "../aip-core" }
