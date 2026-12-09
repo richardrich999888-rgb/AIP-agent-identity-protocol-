@@ -298,3 +298,11 @@ The final executable dependency graph is from `05291a1d67af16c4ae28be141cb4a89b4
 | G9 | The [workspace gate](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48236677105/job/148073373780) executed 317 binaries and 57 doctest targets in each profile. Debug 3,524 passed / 0 failed / 10 ignored. Release 3,526 / 0 / 8. The [real seven-screen hosted test](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48238545229/job/148079600347) also passed on the repaired graph. |
 
 **Next task:** resolve G-D7 with the accountable deployment owner. Removing the host privileges would change the qualified sensor boundary. No exception has been recorded. The draft PR is unmerged.
+
+### Source branch and PR-merge qualification
+
+The GitHub test merge at `ceff12544857a89d1eae82482465234acd99c31f` combines gateway ledger head `bb3ddbc38ee5414522310ac1eba35b53be5ec700` with the advancing Sniffer Dog base `d3dd3861a67b6fe9c235c3eb99e5818c4fe00bed`. The PR merge adds seven test binaries and one doctest target relative to the published source branch. The counts labeled hosted workspace above describe GitHub's tested PR merge for the named runs. The native gateway job now also runs formatting, Clippy and the complete debug workspace after checking out and asserting the precise PR head. It retains the full Cargo log as `gateway-source-workspace`.
+
+On the source branch after the dependency repair, `cargo test --workspace --locked --no-fail-fast` completed 310 test binaries and 56 doctest targets locally: 3,469 passed / 1 failed / 10 ignored. All 15 SoftHSM2 tests passed with the pass-2 real Debian module and PATH wrapper. The remaining failure was the already recorded G-D4: this runner denied BPF load with EPERM before the kernel verifier evaluated the test. The local run used `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0`. [Complete source-branch output](evidence/g0-security/source-workspace-local.log.gz)
+
+The evidence commits `9300ab5` and `bb3ddbc` preserved the executable source tested above. The following native run checks the published head under its own commit identifier and the PR workspace gate continues to check the merge. Reproduce on native Linux using the commands in `.github/workflows/vanian-gateway.yml`.

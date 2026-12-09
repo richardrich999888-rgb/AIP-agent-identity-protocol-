@@ -25,7 +25,7 @@ jobs:
   native-evidence:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,6 +51,25 @@ jobs:
           name: gateway-native-evidence
           path: ${{ runner.temp }}/native-gateway
           if-no-files-found: error
+      - name: Install workspace qualification dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq softhsm2
+          rustup component add clippy rustfmt
+      - name: Qualify the exact published source on native Linux
+        run: |
+          set -o pipefail
+          echo "VANIAN_SOURCE_COMMIT=$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          bash validation/ci/with_cgroup.sh cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/source-workspace.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-source-workspace
+          path: ${{ runner.temp }}/source-workspace.log
+          if-no-files-found: warn
   console-reader:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
