@@ -19,7 +19,7 @@ rand = "0.8"
 # builds pure Rust on primitives the workspace already carries (curve25519,
 # chacha20poly1305, sha2). `use-getrandom` is the OS CSPRNG for the ephemeral
 # handshake key, which must be fresh per session.
-snow = { version = "=0.10.0", default-features = false, features = [
+snow = { version = "=0.10.3", default-features = false, features = [
     "default-resolver",
     "use-chacha20poly1305",
     "use-sha2",

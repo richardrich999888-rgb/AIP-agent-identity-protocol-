@@ -11,4 +11,4 @@ aip-crypto = { path = "../aip-crypto" }
 aip-core = { path = "../aip-core" }
 serde_json = "1.0"
 rand = "0.8"
-ed25519-dalek = "2.1"
+ed25519-dalek = "3.0"
