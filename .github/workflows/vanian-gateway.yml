@@ -41,6 +41,7 @@ jobs:
           target/debug/aip-moat verify --gateway "$RUNNER_TEMP/native-gateway/gateway-bundle.json" --anchors-from "$RUNNER_TEMP/native-gateway/anchors"
           cd "$RUNNER_TEMP/native-gateway"
           sha256sum anchors/gateway.json gateway-bundle.json verification.json collector.log > SHA256SUMS
+          python3 -I "$GITHUB_WORKSPACE/integrations/moat/verify_seal.py" "$PWD"
       - name: Retain the capture including failures
         if: always()
         run: if sudo test -d "$RUNNER_TEMP/native-gateway"; then sudo chmod -R a+rX "$RUNNER_TEMP/native-gateway"; fi

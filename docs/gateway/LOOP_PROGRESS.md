@@ -233,3 +233,15 @@ G8 published at `8511b5d81696bfd1367b518ebc6a87941691a090`. The console patch on
 G5's [quality job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48233283105/job/148062136457) passed across 315 binaries and 57 doctest targets. Debug ran 3,524 passed / 0 failed / 10 ignored and release 3,526 / 0 / 8. The real MCP integration also passed. The remaining passes close native verification and outstanding G0 CI findings.
 
 G9 implementation published at `c290f419271fe17dc773c9889d8ded455095006e`. The full existing console qualification also passed with its pinned Rust 1.99.1 and native source revision. Command: `AIP_CHECKOUT=/path/to/aip VANIAN_CHROMIUM=/tmp/chromium npm run verify:aip-console`. All 24 native/adapter and 16 existing Playwright tests passed, no skips and no retries. The original global JSONL ignore rule excluded the new browser result from the first commit. This evidence commit explicitly tracks it.
+
+### G7 native result
+
+On gateway head `cfae38ab79806c134b362abb619003468fdce892`, the [native job](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48235059905/job/148067979038) captured and verified both cases. Its artifact has SHA-256 `85a36a622fbffc77fcc5a434384802e35d030f843d5d52b0e0365ab40c3a6bd3`. [Retained native seal](evidence/g7/native-bundle.zip)
+
+```sh
+unzip -q docs/gateway/evidence/g7/native-bundle.zip -d /tmp/vanian-native-g7
+python3 -I integrations/moat/verify_seal.py /tmp/vanian-native-g7
+target/debug/aip-moat verify --gateway /tmp/vanian-native-g7/gateway-bundle.json --anchors-from /tmp/vanian-native-g7/anchors
+```
+
+The independent offline replay matched all four seal entries with zero re-derived entries or failures. It verified 17 signed requests, 3 signed responses and zero unanswered allows. It reported one payload digest mismatch. A signed completed socket transition matched the independent upstream witness at `127.0.0.1:42466`; the configured gateway-only route returned UNAUTHORIZED_DIRECT_CALL. Ordinary AIP execution reconciliation separately returned CannotProve. These claims concern this single-host capture with process-separated authorities. The full workspace gate is recorded when its hosted run finishes.
