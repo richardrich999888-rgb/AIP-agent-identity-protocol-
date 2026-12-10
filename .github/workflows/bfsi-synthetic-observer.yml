@@ -39,6 +39,11 @@ jobs:
       - name: Run the gated fixtures under independent native observation
         run: |
           sudo /usr/bin/python3 validation/bfsi-fixture-observer/capture.py "$RUNNER_TEMP/bfsi-fixtures" "$GITHUB_WORKSPACE/target/debug" "$RUNNER_TEMP/bfsi-public" "$RUNNER_TEMP/canonical-venv/bin/python"
+      - name: Make only the staged public evidence readable by the CI artifact uploader
+        if: success()
+        run: |
+          sudo find "$RUNNER_TEMP/bfsi-public" -type d -exec chmod 0755 {} +
+          sudo find "$RUNNER_TEMP/bfsi-public" -type f -exec chmod 0644 {} +
       - name: Retain public evidence only
         if: always()
         uses: actions/upload-artifact@v4
