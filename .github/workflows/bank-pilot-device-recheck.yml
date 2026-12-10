@@ -1,0 +1,109 @@
+name: VANIAN bank pilot desktop and Android recheck
+on:
+  push:
+    branches: [codex/bank-pilot-device-recheck-dec11]
+permissions:
+  contents: read
+env:
+  CONSOLE_SHA: 3d85ba95cd48a7c2bcf0d87573b614d713f7415e
+  CONSOLE_TREE: f32c2a73cdaf71c722dfe5d6a593fe727c0897f5
+jobs:
+  native-desktop:
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            browser: chromium
+          - os: macos-15-intel
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHECK_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify product tree is exactly the pinned revision
+        run: |
+          test "$(git rev-parse HEAD^)" = "$CONSOLE_SHA"
+          test "$(git rev-parse HEAD:apps/vanian-console)" = "$(git rev-parse "$CONSOLE_SHA:apps/vanian-console")"
+          test "$(git rev-parse HEAD:apps/vanian-console)" = "$CONSOLE_TREE"
+          mkdir -p cross-probe cross-evidence
+          node -e "require('fs').writeFileSync('cross-evidence/environment.json',JSON.stringify({platform:process.platform,arch:process.arch,release:require('os').release(),node:process.version,revision:process.env.CONSOLE_SHA,osImage:process.env.ImageOS,osImageVersion:process.env.ImageVersion,tree:require('child_process').execSync('git rev-parse HEAD:apps/vanian-console').toString().trim()},null,2))"
+      - name: Execute portable reader on every route and five failure conditions
+        working-directory: cross-probe
+        run: |
+          cp -R ../apps/vanian-console/src src
+          cp ../validation/ui-cross-os-dec11/probe.ts probe.ts
+          npm install --ignore-scripts --no-audit --no-fund --no-save zod@4.6.7 tsx@4.21.0
+          node --import tsx probe.ts ../cross-evidence/reader.json
+      - name: Install locked console dependencies
+        if: ${{ !cancelled() }}
+        working-directory: apps/vanian-console
+        run: npm run install:ci
+      - name: Build and verify native client bundle
+        working-directory: apps/vanian-console
+        run: npm run build
+      - name: Install native desktop browser
+        working-directory: apps/vanian-console
+        run: npx --no-install playwright install "$CHECK_BROWSER"
+      - name: Browser smoke and unavailable-state tests
+        working-directory: apps/vanian-console
+        run: |
+          cp ../../validation/ui-cross-os-dec11/browser.config.ts cross.config.ts
+          npx --no-install playwright test --config=cross.config.ts --grep 'all workspace routes serve|guided tour and fail-closed live mode|every navigation destination renders|home drill-down counts'
+      - name: Retain structured coverage
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-${{ matrix.os }}-${{ matrix.browser }}
+          path: cross-evidence
+          retention-days: 14
+  android-webview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/vanian-console/package-lock.json
+      - name: Verify the tested console and parent revision
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD^)" = "$CONSOLE_SHA"
+          test "$(git rev-parse HEAD:apps/vanian-console)" = "$(git rev-parse "$CONSOLE_SHA:apps/vanian-console")"
+          test "$(git rev-parse HEAD:apps/vanian-console)" = "$CONSOLE_TREE"
+          mkdir -p "$RUNNER_TEMP/android-public"
+          node -e 'require("node:fs").writeFileSync(process.env.RUNNER_TEMP+"/android-public/revision.json",JSON.stringify({revision:process.env.CONSOLE_SHA,tree:process.env.CONSOLE_TREE},null,2))'
+      - name: Build the actual console Worker
+        working-directory: apps/vanian-console
+        run: |
+          npm ci
+          npm run build
+      - name: Install the official emulator's Ubuntu runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxcb-cursor0 libglu1-mesa libgl1 libasound2t64 libxkbcommon-x11-0 libxi6 libxrender1
+      - name: Start Android and exercise native WebView with local Worker
+        run: bash validation/console-android-lab/emulate.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vanian-android-emulator-evidence
+          path: ${{ runner.temp }}/android-public
+          retention-days: 14
+          if-no-files-found: warn
