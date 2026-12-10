@@ -43,6 +43,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./visual.css";
 import type { Provenance } from "../../types";
+import { DataPairs, Layer, stamp } from "../primitives";
 import { DiagramGlyph, TopologyGlyph } from "./TopologyGlyph";
 import {
   kindNames,
@@ -133,6 +134,7 @@ interface Props {
   mode?: "light" | "command";
   initialView?: View;
   onSelect?: (node: TopologyNode) => void;
+  canInspect?: (node: TopologyNode) => boolean;
   onExport?: (visible: GraphExport) => void;
   className?: string;
 }
@@ -333,6 +335,7 @@ export function Topology({
   mode = "light",
   initialView = "2d",
   onSelect,
+  canInspect,
   onExport,
   className = "",
 }: Props) {
@@ -340,6 +343,7 @@ export function Topology({
   const [relationship, setRelationship] = useState<Relation | "all">("all");
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState("");
+  const [inspectedId, setInspectedId] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [command, setCommand] = useState<GraphCommand | null>(null);
   const id = useId();
@@ -419,6 +423,7 @@ export function Topology({
         draggable: false,
         connectable: false,
         focusable: true,
+        ariaRole: "button" as const,
       })),
     [graph, selected, collapsed, adjacent, mode],
   );
@@ -485,7 +490,7 @@ export function Topology({
   }
   function select(n: TopologyNode, inspect = true) {
     setSelected(n.id);
-    if (inspect) onSelect?.(n);
+    if (inspect && onSelect && (!canInspect || canInspect(n))) onSelect(n);
   }
   function go(n: TopologyNode) {
     setCollapsed(new Set());
@@ -707,6 +712,21 @@ export function Topology({
         <div
           className="vgraph-canvas"
           aria-label={title + ", " + view.toUpperCase() + " diagram"}
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            const target = event.target;
+            if (
+              !(target instanceof HTMLElement) ||
+              !target.matches(".react-flow__node")
+            )
+              return;
+            const node = lookup.get(target.dataset.id ?? "");
+            if (node) {
+              event.preventDefault();
+              event.stopPropagation();
+              select(node);
+            }
+          }}
         >
           {view === "2d" ? (
             <ReactFlow<DisplayNode, DisplayEdge>
@@ -751,10 +771,11 @@ export function Topology({
                 onSelect={(n) => select(n)}
                 command={command}
                 onFallback={() => setView("2d")}
+                viewportTools={tools}
               />
             </Suspense>
           )}
-          {tools}
+          {view === "2d" && tools}
         </div>
       )}
       <div className="vgraph-legend">
@@ -807,6 +828,46 @@ export function Topology({
           </button>
         )}
       </div>
+      {record && inspectedId === record.id && (
+        <Layer title={record.label} drawer close={() => setInspectedId("")}>
+          <div className="drawer-body">
+            <DataPairs
+              items={[
+                ["Graph record", record.id],
+                ["Type", kindNames[record.kind]],
+                ["Evidence", record.evidence],
+                ["Source", meta.source],
+                [
+                  "Environment",
+                  meta.mode === "demo" ? "Demo organization" : "Live telemetry",
+                ],
+                ["Source timestamp", stamp(meta.asOf, true)],
+              ]}
+            />
+            <h3>Recorded relationships</h3>
+            {rels.length ? (
+              <ul>
+                {rels.map((edge, index) => (
+                  <li key={index}>
+                    {lookup.get(edge.source)?.label ?? edge.source} →{" "}
+                    {lookup.get(edge.target)?.label ?? edge.target}
+                    {" · "}
+                    {relationNames[edge.relation]}
+                    {edge.evidence && (
+                      <>
+                        {" "}
+                        · <code>{edge.evidence}</code>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No relationships in the current graph selection.</p>
+            )}
+          </div>
+        </Layer>
+      )}
       {record && (
         <div className="vgraph-selection">
           <div className="vgraph-selection-head">
@@ -824,12 +885,17 @@ export function Topology({
                 {collapsed.has(record.id) ? "Expand" : "Collapse"} descendants
               </button>
             )}
-            {onSelect && (
-              <button type="button" onClick={() => onSelect(record)}>
-                <Crosshair size={14} />
-                Inspect
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (onSelect && (!canInspect || canInspect(record)))
+                  onSelect(record);
+                else setInspectedId(record.id);
+              }}
+            >
+              <Crosshair size={14} />
+              Inspect
+            </button>
             <button
               type="button"
               className="vgraph-close"
