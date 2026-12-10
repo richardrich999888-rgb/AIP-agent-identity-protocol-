@@ -82,6 +82,23 @@ test("Retry distinguishes malformed JSON from broken or partial transfer and rea
   assert.equal(recovered.rows[0].fields.observation, "recovered");
 });
 
+test("an unverified source returns 503 before Retry can recover a valid row", async (t) => {
+  const listing = fixture();
+  const body = JSON.stringify(listing);
+  const replies = [
+    new Response(null, { status: 302, headers: { Location: "https://other.invalid" } }),
+    Response.json(listing, { headers: { ...headers, "X-Vanian-Tenant": "other-tenant" } }),
+    Response.json({ ...listing, meta: { ...listing.meta, role: "Auditor" } }, { headers }),
+    new Response(body, { headers: { ...headers, "Content-Length": String(Buffer.byteLength(body) + 1) } }),
+    Response.json(listing, { headers }),
+  ];
+  t.mock.method(globalThis, "fetch", () => replies.shift());
+  for (const code of ["SOURCE_REDIRECT", "TENANT_MISMATCH", "INVALID_CONTRACT", "SOURCE_INTERRUPTED"]) {
+    await assert.rejects(read("overview"), fault(503, code));
+  }
+  assert.equal((await read("overview")).rows[0].id, "entry");
+});
+
 test("live listing enforces the response limit on declared and streamed bytes", async (t) => {
   const max = 8 * 1024 * 1024;
   const replies = [
@@ -113,5 +130,5 @@ test("live rows, detail, references, sensors and filter options withhold raw too
   assert.deepEqual(result.facets, { group: ["Finance"] });
   assert.deepEqual(result.summaries, { activity: [{ name: "Observed", value: 1 }] });
   upstream.mock.mockImplementation(() => Response.json(fixture({ arguments: { detail: canary } }), { headers }));
-  await assert.rejects(read("runtime"), fault(502, "INVALID_CONTRACT"));
+  await assert.rejects(read("runtime"), fault(503, "INVALID_CONTRACT"));
 });

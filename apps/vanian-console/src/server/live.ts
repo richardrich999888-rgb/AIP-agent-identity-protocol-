@@ -98,7 +98,8 @@ const maxListingBytes = 8 * 1024 * 1024;
 async function readListing(res: Response): Promise<unknown> {
   const tooLarge = () =>
     fail(503, "SOURCE_TOO_LARGE", "The telemetry response exceeds the console size limit.");
-  if (Number(res.headers.get("Content-Length")) > maxListingBytes) {
+  const declared = res.headers.get("Content-Length");
+  if (Number(declared) > maxListingBytes) {
     void res.body?.cancel().catch(() => {});
     return tooLarge();
   }
@@ -118,6 +119,10 @@ async function readListing(res: Response): Promise<unknown> {
       if (bytes > maxListingBytes) return tooLarge();
       text += decoder.decode(value, { stream: true });
     }
+    // Fetch may expose decompressed bytes while retaining the wire length.
+    const encoding = res.headers.get("Content-Encoding")?.toLowerCase();
+    if (declared !== null && (!encoding || encoding === "identity") && bytes !== Number(declared))
+      fail(503, "SOURCE_INTERRUPTED", "The telemetry service did not deliver the declared response.");
     return JSON.parse(text + decoder.decode()) as unknown;
   } catch (error) {
     void reader.cancel().catch(() => {});
@@ -267,7 +272,7 @@ export async function live(
   }
   if (res!.status >= 300 && res!.status < 400)
     fail(
-      502,
+      503,
       "SOURCE_REDIRECT",
       "The configured telemetry endpoint returned a redirect.",
     );
@@ -280,13 +285,13 @@ export async function live(
       "The connected source cannot supply this view.",
     );
   if (res!.headers.get("X-Vanian-Tenant") !== m.tenant)
-    fail(502, "TENANT_MISMATCH", "The source returned a mismatched tenant.");
+    fail(503, "TENANT_MISMATCH", "The source returned a mismatched tenant.");
   if (res!.status === 206 || res!.headers.has("Content-Range"))
     fail(503, "SOURCE_INTERRUPTED", "The telemetry service returned a partial response.");
   const parsed = listing.safeParse(await readListing(res!));
   if (!parsed.success || parsed.data.meta.role !== m.role)
     fail(
-      502,
+      503,
       "INVALID_CONTRACT",
       "The source returned incomplete telemetry provenance.",
     );
