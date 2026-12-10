@@ -29,12 +29,16 @@ jobs:
           sudo chronyc waitsync 30 0.1 0.0 2
       - name: Fetch original synthetic fixtures and pin gate source
         run: /usr/bin/python3 validation/bfsi-fixture-observer/fetch_cases.py "$RUNNER_TEMP/bfsi-fixtures" fixture-authority-src
+      - name: Install the gateway hook API in an isolated environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/canonical-venv"
+          "$RUNNER_TEMP/canonical-venv/bin/python" -m pip install --quiet cpex==0.1.4 cryptography
       - uses: Swatinem/rust-cache@v2
       - name: Build native probe, collector and offline verifier
-        run: cargo build --locked -p aip-probe -p aip-collector -p aip-observe-verify
+        run: cargo build --locked -p aip-probe -p aip-collector -p aip-observe-verify -p aip-mcp-gateway --bin aip-probe --bin aip-collector --bin aip-observe-verify --bin aip-execution-assurance --bin aip-tool-receipt
       - name: Run the gated fixtures under independent native observation
         run: |
-          sudo /usr/bin/python3 validation/bfsi-fixture-observer/capture.py "$RUNNER_TEMP/bfsi-fixtures" "$GITHUB_WORKSPACE/target/debug" "$RUNNER_TEMP/bfsi-public"
+          sudo /usr/bin/python3 validation/bfsi-fixture-observer/capture.py "$RUNNER_TEMP/bfsi-fixtures" "$GITHUB_WORKSPACE/target/debug" "$RUNNER_TEMP/bfsi-public" "$RUNNER_TEMP/canonical-venv/bin/python"
       - name: Retain public evidence only
         if: always()
         uses: actions/upload-artifact@v4

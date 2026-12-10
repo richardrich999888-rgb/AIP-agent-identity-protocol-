@@ -85,6 +85,10 @@ try:
     agami=json.loads((governed/'loan-response.json').read_text())
     for filename in ['native-summary.json','public-registry.json','signed-revocations.json','signed-decisions.json','upstream-attempts.json','native-gate-events.json']:
         shutil.copyfile(governed/filename,out/filename)
+    canonical=mount/'canonical'
+    canonical_trace=out/'canonical-statement-read.strace'
+    run('strace','-f','-qq','-s','384','-e','trace=openat,openat2','-P',pub_used,'-P',pub_held,'-o',canonical_trace,sys.argv[4],Path(__file__).parent/'run_canonical.py','--out',canonical,'--bin',bins,'--repo',repo,'--fixtures',fixtures,'--observer-anchor',out/'observer-anchor.json')
+    shutil.copytree(canonical/'public',out/'canonical-public')
     end_ms=now()
     def after():
         if not (state/ARCHIVES[1]).is_file():return False
@@ -102,11 +106,15 @@ try:
     shutil.copyfile(fixtures/'sources.json',out/'sources.json')
     shutil.copyfile(per_case/'tool-calls.jsonl',out/'card-tools.jsonl')
     observed_text=agami_trace.read_text()
+    canonical_text=canonical_trace.read_text()
     bank_writes=[]
+    canonical_writes=[]
     for line in records(out/ARCHIVES[0]):
         for observation in line['batch']['kernel_events']+line['batch']['observations']:
+            if str(canonical/'npci/state') in json.dumps(observation): canonical_writes.append(observation)
             if str(per_case/'state') in json.dumps(observation): bank_writes.append(observation)
     store(out/'card-state-write-evidence.json',bank_writes)
+    store(out/'canonical-state-write-evidence.json',canonical_writes)
     yes=any(str(pub_used) in l and 'O_RDONLY' in l and ' = -1' not in l for l in observed_text.splitlines())
     no=not any(str(pub_held) in l for l in observed_text.splitlines())
     # The supervisor holds an independent reference from the publisher; workload never gets it.
@@ -126,9 +134,10 @@ try:
     ref_values=[str(v) for v in balances(key)]
     key_matches=any(amount_of(v)==Decimal(amount) for v in ref_values)
     result={'scripted_fixture':True,'native_collector_signed_fanotify_coverage':after(),'native_archive_verified':True,'operating_system_file_read_witness':'strace on pdftotext subtree, separate from native fanotify write sensor','one_requested_document_opened':yes,'other_document_absent_in_observed_reader':no,'loan_review_matches_ORIGINAL_answer_key':key_matches,'answer_key_closing_values':ref_values,'signed_records_containing_NPCI_state_directory':len(bank_writes),'NPCI_passed':card_result['all_passed'],'signed_coverage_start_ms':start_ms,'signed_coverage_end_ms':end_ms,'key_custody':'single disposable hosted VM with shared root','role':'native observer run; branch driver supplies scripted requests'}
+    result.update(canonical_signed_receipts=json.loads((canonical/'public/test-results.json').read_text())['number_of_verified_receipts'],canonical_native_card_file_events=len(canonical_writes),canonical_reader_opened_approved_pdf=any(str(pub_used) in l and 'O_RDONLY' in l and ' = -1' not in l for l in canonical_text.splitlines()),canonical_reader_held_other_pdf=str(pub_held) not in canonical_text)
     store(out/'summary.json',result)
     print(json.dumps(result),flush=True)
-    if not all([card_result['all_passed'],key_matches,yes,no,bank_writes]):
+    if not all([card_result['all_passed'],key_matches,yes,no,bank_writes,canonical_writes,result['canonical_reader_opened_approved_pdf'],result['canonical_reader_held_other_pdf']]):
         raise RuntimeError('One or more workflow checks reported unresolved evidence')
 finally:
     for pr in reversed(procs):
