@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { guards, groups, actions, type Entry, type Rule } from "../types";
 import { useDesk, request } from "./context";
 import { Badge, DataPairs, Field, I, Layer, Select, stamp } from "./primitives";
@@ -144,6 +144,7 @@ export function PolicyEditor({
                 <Field label="Default action">
                   <Select
                     label="Default action"
+                    disabled={!can}
                     value={action}
                     options={[...actions]}
                     onChange={A}
@@ -153,6 +154,7 @@ export function PolicyEditor({
               <Field label="State">
                 <Select
                   label="Policy state"
+                  disabled={!can}
                   value={state}
                   options={["Enabled", "Disabled", "Pending approval"]}
                   onChange={St}
@@ -165,6 +167,7 @@ export function PolicyEditor({
               <Field label="Source scope">
                 <Select
                   label="Source scope"
+                  disabled={!can}
                   options={["All groups", ...groups]}
                   value={scope}
                   onChange={Sc}
@@ -216,6 +219,7 @@ export function PolicyEditor({
                       onChange={(v) => change(g, "action", v)}
                       options={[...actions]}
                       label="Guardrail action"
+                      disabled={!can}
                     />
                   </Field>
                   <Field label="Custom response">
@@ -231,16 +235,21 @@ export function PolicyEditor({
           {tab === "Simulation" && (
             <>
               <p className="muted">
-                Evaluate the saved policy against a labeled, benign test
-                condition.
+                {row
+                  ? "Evaluate the saved policy against a labeled, benign test condition."
+                  : "Save this policy to enable simulation."}
               </p>
               <Field label="Condition">
                 <Select
                   value={cond}
-                  onChange={C}
+                  onChange={(value) => {
+                    C(value);
+                    Res("");
+                  }}
+                  disabled={!row || busy}
                   options={[
                     ["", "Select a condition"],
-                    ...Object.values(rules)
+                    ...Object.values(row?.rules ?? {})
                       .map((r) => r.condition)
                       .filter((x, i, a) => a.indexOf(x) === i),
                   ]}
@@ -252,16 +261,30 @@ export function PolicyEditor({
                   label="Test group"
                   value={testGroup}
                   options={groups}
-                  onChange={TG}
+                  disabled={!row || busy}
+                  onChange={(value) => {
+                    TG(value);
+                    Res("");
+                  }}
                 />
               </Field>
               <Field label="Test application">
-                <input value={testApp} onChange={(e) => TA(e.target.value)} />
+                <input
+                  value={testApp}
+                  disabled={!row || busy}
+                  onChange={(e) => {
+                    TA(e.target.value);
+                    Res("");
+                  }}
+                />
               </Field>
               <button
                 className="btn"
                 disabled={!row || !cond || busy}
                 onClick={async () => {
+                  B(true);
+                  E("");
+                  Res("");
                   try {
                     const r = await request(
                       "policies/simulate",
@@ -277,11 +300,13 @@ export function PolicyEditor({
                     Res(r.action + " · " + r.matched + " · " + r.enforcement);
                   } catch (e) {
                     E((e as Error).message);
+                  } finally {
+                    B(false);
                   }
                 }}
               >
                 <I n="play" size={14} />
-                Simulate
+                {busy ? "Simulating…" : "Simulate"}
               </button>
               {result && (
                 <p className="notice" role="status">
@@ -289,6 +314,9 @@ export function PolicyEditor({
                 </p>
               )}
             </>
+          )}
+          {tab === "Version history" && !row?.history?.length && (
+            <p className="muted">No saved revisions.</p>
           )}
           {tab === "Version history" &&
             (row?.history ?? [])
@@ -334,7 +362,11 @@ export function PolicyEditor({
           </button>
         )}
         {can && row?.state === "Pending approval" && (
-          <button className="btn" onClick={() => act("approve")}>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => act("approve")}
+          >
             Approve in demo
           </button>
         )}
@@ -354,16 +386,25 @@ export function PolicyEditor({
 export function PolicyList() {
   const d = useDesk(),
     [editor, E] = useState<Entry | null | undefined>(undefined),
-    [q, Q] = useState("");
+    appliedSearch = d.params.get("q") ?? "",
+    [q, Q] = useState(appliedSearch),
+    searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const b = d.data!;
   const rows = b.rows;
   const [moving, Move] = useState(false);
   useEffect(() => {
-    const value = d.params.get("q") ?? "";
-    if (value === q) return;
-    const t = setTimeout(() => d.set({ q: q || null, page: null }), 250);
-    return () => clearTimeout(t);
-  }, [q, d.params.get("q"), d.set]);
+    Q(appliedSearch);
+    return () => clearTimeout(searchTimer.current);
+  }, [appliedSearch]);
+  const search = (value: string) => {
+    Q(value);
+    clearTimeout(searchTimer.current);
+    if (value !== appliedSearch)
+      searchTimer.current = setTimeout(
+        () => d.set({ q: value || null, page: null }),
+        250,
+      );
+  };
   const change = async (r: Entry, dir: string) => {
     Move(true);
     try {
@@ -389,7 +430,7 @@ export function PolicyList() {
             placeholder="Search policies…"
             aria-label="Search policies"
             value={q}
-            onChange={(e) => Q(e.target.value)}
+            onChange={(e) => search(e.target.value)}
           />
         </label>
         {d.role === "Administrator" && d.mode === "demo" && (

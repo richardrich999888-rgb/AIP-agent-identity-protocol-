@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type Bundle, type Entry } from "../types";
 import { bySlug } from "../navigation";
@@ -35,10 +35,34 @@ export default function Detail({
   q.set("id", row.id);
   const [revision, U] = useState(0),
     query = useQuery({
-      queryKey: ["detail", p.api, row.id, d.mode, q.toString(), revision],
-      queryFn: () => request<Bundle>(p.api, d.mode, q),
+      queryKey: [
+        "detail",
+        p.api,
+        row.id,
+        d.mode,
+        d.role,
+        q.toString(),
+        revision,
+      ],
+      queryFn: async () => {
+        const bundle = await request<Bundle>(p.api, d.mode, q);
+        if (d.mode === "demo") return bundle;
+        const selected = bundle.selected;
+        if (!selected || selected.id !== row.id)
+          throw new Error(
+            "The source cannot supply this record in the current view.",
+          );
+        return bundle;
+      },
       retry: false,
     });
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const r = query.data?.selected ?? row;
   const [note, N] = useState(""),
     [status, St] = useState(r.state),
@@ -134,7 +158,45 @@ export default function Detail({
               "rollbackVersions",
             ].includes(k),
         );
-  const exportRecord = () =>
+  const exportRecord = async () => {
+    if (d.mode === "live") {
+      const { data } = await query.refetch({ throwOnError: true });
+      const record = data?.selected;
+      if (!record || !mounted.current) return;
+      // Download only the approved record metadata and evidence digests.
+      const fields = Object.fromEntries(
+        Object.entries(record.fields).filter(
+          ([key, value]) =>
+            ["digest", "archiveSha256", "chainHead", "fingerprint"].includes(
+              key,
+            ) &&
+            typeof value === "string" &&
+            /^(?:sha256:)?[0-9a-f]{64}$/i.test(value),
+        ),
+      );
+      saveFile(
+        "vanian-live-" + record.id.replaceAll("/", "-") + ".json",
+        JSON.stringify(
+          {
+            mode: "live",
+            source: record.source,
+            snapshot: data.meta.asOf,
+            processedAt: data.meta.processedAt,
+            status: data.meta.status,
+            record: {
+              id: record.id,
+              at: record.at,
+              state: record.state,
+              group: record.group,
+              fields,
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
     saveFile(
       "vanian-" + d.mode + "-" + r.id.replaceAll("/", "-") + ".json",
       JSON.stringify(
@@ -152,6 +214,31 @@ export default function Detail({
         2,
       ),
     );
+  };
+  if (
+    d.mode === "live" &&
+    (query.isError || query.isFetching || !query.data?.selected)
+  ) {
+    return (
+      <Layer drawer title="Record details" close={close}>
+        <div className="drawer-body">
+          {query.isFetching || query.isLoading ? (
+            <Loading />
+          ) : (
+            <>
+              <p role="alert" className="error-msg">
+                {query.error?.message ??
+                  "This record is currently unavailable."}
+              </p>
+              <button className="btn" onClick={() => void query.refetch()}>
+                Retry record
+              </button>
+            </>
+          )}
+        </div>
+      </Layer>
+    );
+  }
   return (
     <Layer
       drawer
@@ -244,6 +331,7 @@ export default function Detail({
                 {canEdit && !raw && (
                   <button
                     className="btn small"
+                    disabled={busy}
                     onClick={() =>
                       job(async () => {
                         const v = await request(
@@ -323,7 +411,9 @@ export default function Detail({
                     const qp = new URLSearchParams(d.params);
                     qp.set("id", String(isGuard));
                     const v = await request<Bundle>("policies", d.mode, qp);
-                    if (v.selected) PE(v.selected);
+                    if (!v.selected)
+                      throw new Error("The linked policy is unavailable.");
+                    PE(v.selected);
                   })
                 }
               >
@@ -563,9 +653,13 @@ export default function Detail({
       </div>
       <div className="layer-foot">
         <span className="muted">{r.source}</span>
-        <button className="btn" onClick={exportRecord}>
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() => job(exportRecord)}
+        >
           <I n="download" size={14} />
-          Export record
+          {d.mode === "live" ? "Export record metadata" : "Export record"}
         </button>
       </div>
       {policyEdit && <PolicyEditor row={policyEdit} close={() => PE(null)} />}

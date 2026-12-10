@@ -441,18 +441,21 @@ export function Select({
   options,
   label,
   icon,
+  disabled,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: (string | [string, string])[];
   label: string;
   icon?: string;
+  disabled?: boolean;
 }) {
   return (
     <label className={"select-wrap " + (icon ? "with-icon" : "")}>
       {icon && <I n={icon} size={15} />}
       <select
         aria-label={label}
+        disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >

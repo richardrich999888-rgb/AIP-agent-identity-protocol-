@@ -54,7 +54,10 @@ export async function observationStream(
           if (stopped) return;
           emit(next);
           if (--remaining > 0) timer = setTimeout(tick, 5000);
-          else finish();
+          else {
+            controller.enqueue(enc.encode("event: renew\ndata: {}\n\n"));
+            finish();
+          }
         } catch {
           if (!stopped)
             controller.enqueue(

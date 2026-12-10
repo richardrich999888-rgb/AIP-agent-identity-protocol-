@@ -78,23 +78,45 @@ export default function LiveRecords() {
     if (followArchives) {
       const query = new URLSearchParams(filters);
       query.set("mode", "live");
-      const feed = new EventSource(
-        "/api/snifferdog/stream?" + query.toString(),
-      );
-      feed.onopen = () => setStreamStatus("Following verified archive updates");
-      feed.addEventListener("snapshot", d.refresh);
-      feed.addEventListener("unavailable", () => {
+      const url = "/api/snifferdog/stream?" + query.toString();
+      let active = true;
+      let feed: EventSource;
+      const connect = () => {
+        const connection = new EventSource(url);
+        feed = connection;
+        connection.onopen = () => {
+          if (active && feed === connection)
+            setStreamStatus("Following verified archive updates");
+        };
+        connection.addEventListener("snapshot", () => {
+          if (active && feed === connection) d.refresh();
+        });
+        const disconnect = () => {
+          if (!active || feed !== connection) return;
+          active = false;
+          feed.close();
+          A(false);
+          d.liveDisconnected(
+            "Archive updates are unavailable. Retry to read the source again.",
+          );
+        };
+        connection.addEventListener("unavailable", disconnect);
+        connection.onerror = disconnect;
+        connection.addEventListener("renew", () => {
+          if (!active || feed !== connection) return;
+          feed.close();
+          connect();
+        });
+      };
+      connect();
+      return () => {
+        active = false;
         feed.close();
-        A(false);
-        setStreamStatus("Archive source unavailable. Follow again to retry.");
-      });
-      feed.onerror = () =>
-        setStreamStatus("Reconnecting to the archive source");
-      return () => feed.close();
+      };
     }
     const t = setInterval(d.refresh, 5000);
     return () => clearInterval(t);
-  }, [auto, d.refresh, followArchives, filters]);
+  }, [auto, d.refresh, d.liveDisconnected, followArchives, filters]);
   const observer =
       [
         "sniffer-dog",

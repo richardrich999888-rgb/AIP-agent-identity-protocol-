@@ -87,6 +87,15 @@ const tourSteps = [
     "Run the original verifier on a retained lab capture or export a signed synthetic batch.",
   ],
 ];
+function workspaceHref(href: string, scope: URLSearchParams) {
+  const next = new URL("/" + href.replace(/^\//, ""), "https://vanian.invalid");
+  for (const key of ["group", "days", "mode"]) {
+    const value = scope.get(key);
+    if (value !== null && !next.searchParams.has(key))
+      next.searchParams.set(key, value);
+  }
+  return next.pathname + next.search;
+}
 function Tour({
   step,
   setStep,
@@ -102,10 +111,8 @@ function Tour({
   const welcome = step < 0,
     done = step >= tourSteps.length;
   useEffect(() => {
-    if (welcome || done) {
-      R(null);
-      return;
-    }
+    R(null);
+    if (welcome || done) return;
     const selector =
       step === 0
         ? '[data-tour="home"]'
@@ -164,7 +171,10 @@ function Tour({
     };
   }, [close]);
   const move = (n: number) => {
-    if (n >= 0 && n < tourSteps.length) d.go(tourSteps[n][0]);
+    if (n >= 0 && n < tourSteps.length) {
+      if (welcome && d.mode === "live") d.changeMode("demo");
+      d.go(tourSteps[n][0]);
+    }
     setStep(n);
   };
   const usable =
@@ -275,7 +285,9 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
   const d = useDesk(),
     [s, S] = useState(""),
     [contact, C] = useState(""),
-    [msg, M] = useState("");
+    [msg, M] = useState(""),
+    [submitting, setSubmitting] = useState(false),
+    [recorded, setRecorded] = useState(false);
   const form = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (name === "search") form.current?.focus();
@@ -384,12 +396,17 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
                 value={d.role}
                 options={["Administrator", "Analyst", "Auditor"]}
                 onChange={async (v) => {
-                  await d.changeRole(v as Role);
-                  close();
+                  if (submitting) return;
+                  setSubmitting(true);
+                  const error = await d.changeRole(v as Role);
+                  setSubmitting(false);
+                  if (error) M(error);
+                  else close();
                 }}
               />
             </Field>
           )}
+          {msg && <p role="alert">{msg}</p>}
           <p className="muted">
             Demo changes are scoped to your evaluation tenant. Live privileges
             are assigned by the organization.
@@ -449,6 +466,9 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
           className="modal-pad stack"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (submitting || recorded) return;
+            setSubmitting(true);
+            M("");
             try {
               await request("evaluation/request", "demo", d.params, {
                 email: contact,
@@ -457,8 +477,11 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
               M(
                 "Request recorded in this evaluation workspace. Sales delivery requires a configured support channel.",
               );
+              setRecorded(true);
             } catch (e) {
               M((e as Error).message);
+            } finally {
+              setSubmitting(false);
             }
           }}
         >
@@ -477,7 +500,7 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
               maxLength={500}
             />
           </Field>
-          <button className="btn primary" disabled={!!msg}>
+          <button className="btn primary" disabled={submitting || recorded}>
             Record demo request
           </button>
           {msg && <p role="status">{msg}</p>}
@@ -556,8 +579,13 @@ function Workspace({ initial }: { initial: string }) {
     [detail, D] = useState<{ row: Entry; slug: string } | null>(null),
     [msg, Msg] = useState(""),
     [role, R] = useState<Role>("Administrator"),
-    [command, Cmd] = useState(false);
+    [command, Cmd] = useState(false),
+    [disconnection, setDisconnection] = useState<{
+      url: string;
+      error: Error;
+    } | null>(null);
   const scroller = useRef<HTMLElement>(null),
+    currentLocation = useRef(url),
     qClient = useQueryClient();
   const location = new URL(url, "https://vanian.invalid"),
     slug = location.pathname.split("/").filter(Boolean).at(-1) || "home",
@@ -572,8 +600,13 @@ function Workspace({ initial }: { initial: string }) {
   }, []);
   useEffect(() => {
     const update = () => {
-      U(window.location.pathname + window.location.search);
+      const path = window.location.pathname + window.location.search;
+      currentLocation.current = path;
+      U(path);
       D(null);
+      M("");
+      T(null);
+      setDisconnection((last) => (last?.url === path ? last : null));
       Mobile(false);
     };
     update();
@@ -587,19 +620,13 @@ function Workspace({ initial }: { initial: string }) {
   }, []);
   const write = useCallback((path: string, replace = false) => {
     window.history[replace ? "replaceState" : "pushState"](null, "", path);
+    currentLocation.current = path;
+    setDisconnection((last) => (last?.url === path ? last : null));
     U(path);
   }, []);
   const go = useCallback(
     (href: string) => {
-      const next = new URL(
-        "/" + href.replace(/^\//, ""),
-        "https://vanian.invalid",
-      );
-      const at = new URL(window.location.href);
-      for (const k of ["group", "days", "mode"])
-        if (!next.searchParams.has(k) && at.searchParams.has(k))
-          next.searchParams.set(k, at.searchParams.get(k)!);
-      write(next.pathname + next.search);
+      write(workspaceHref(href, new URLSearchParams(window.location.search)));
       D(null);
       Mobile(false);
       scroller.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -629,14 +656,37 @@ function Workspace({ initial }: { initial: string }) {
     if (mode === "demo" && sessionQuery.data) R(sessionQuery.data.role);
   }, [mode, sessionQuery.data]);
   const ds = useQuery({
-    queryKey: ["data", page.api, mode, location.search, role],
+    queryKey: [
+      "data",
+      page.api,
+      mode,
+      location.search,
+      mode === "demo" ? role : null,
+    ],
     queryFn: () =>
       request<Bundle>(page.api, mode, new URLSearchParams(location.search)),
     enabled: ready && (mode === "live" || sessionQuery.isSuccess),
-    staleTime: 20000,
+    staleTime: mode === "live" ? 0 : 20000,
+    gcTime: mode === "live" ? 0 : undefined,
     retry: false,
   });
-  const data = ds.data;
+  const sourceError = disconnection?.url === url ? disconnection.error : null;
+  const err =
+    ds.error ?? sourceError ?? (mode === "demo" ? sessionQuery.error : null);
+  const unsupported =
+    err && "code" in err && err.code === "LIVE_VIEW_UNSUPPORTED";
+  const data = err ? undefined : ds.data;
+  const liveDisconnected = useCallback(
+    (message: string) => {
+      if (url !== currentLocation.current) return;
+      setDisconnection({ url, error: new Error(message) });
+      D(null);
+    },
+    [url],
+  );
+  useEffect(() => {
+    if (err) D(null);
+  }, [err]);
   useEffect(() => {
     if (data?.meta.role && data.meta.role !== role) R(data.meta.role);
   }, [data?.meta.role, role]);
@@ -650,6 +700,7 @@ function Workspace({ initial }: { initial: string }) {
       T(null);
       M("");
       qClient.removeQueries({ queryKey: ["detail"] });
+      qClient.removeQueries({ queryKey: ["data"] });
       set({ mode: m, page: null, trace: null });
     },
     [set, qClient],
@@ -667,28 +718,29 @@ function Workspace({ initial }: { initial: string }) {
         D(null);
         toast("Demo role changed to " + r);
       } catch (e) {
-        toast((e as Error).message);
+        const message = (e as Error).message;
+        toast(message);
+        return message;
       }
     },
     [qClient, toast],
   );
   const closeModal = useCallback(() => M(""), []);
   const closeTour = useCallback(() => T(null), []);
-  const modal = useCallback(
-    (key: string) => {
-      if (key === "tour") {
-        Mobile(false);
-        if (mode !== "demo") changeMode("demo");
-        T(-1);
-        M("");
-      } else M(key);
-    },
-    [mode, changeMode],
-  );
+  const modal = useCallback((key: string) => {
+    Mobile(false);
+    if (key === "tour") {
+      D(null);
+      T(-1);
+      M("");
+    } else M(key);
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        D(null);
+        T(null);
         M((v) => (v === "search" ? "" : "search"));
       }
       if (e.key === "Escape") Mobile(false);
@@ -702,16 +754,17 @@ function Workspace({ initial }: { initial: string }) {
       prev.includes(page.section) ? prev : [...prev, page.section],
     );
   }, [page]);
-  const toggleCollapse = () => {
-    Col(!collapsed);
-    localStorage.setItem(
-      "vanian-sidebar",
-      collapsed ? "expanded" : "collapsed",
-    );
+  const changeCollapse = (value: boolean) => {
+    Col(value);
+    try {
+      localStorage.setItem("vanian-sidebar", value ? "collapsed" : "expanded");
+    } catch {}
   };
   const toggleCommand = () => {
     Cmd(!command);
-    localStorage.setItem("vanian-command", String(!command));
+    try {
+      localStorage.setItem("vanian-command", String(!command));
+    } catch {}
   };
   const openRow = useCallback(
     (row: Entry, pageSlug?: string) => {
@@ -723,7 +776,7 @@ function Workspace({ initial }: { initial: string }) {
     page,
     selectedRowId: detail?.row.id,
     mode,
-    role,
+    role: mode === "live" ? (data?.meta.role ?? "Auditor") : role,
     params: search,
     data,
     go,
@@ -731,6 +784,7 @@ function Workspace({ initial }: { initial: string }) {
     open: openRow,
     toast,
     refresh,
+    liveDisconnected,
     modal,
     changeMode,
     changeRole,
@@ -743,8 +797,7 @@ function Workspace({ initial }: { initial: string }) {
       ["sniffer-dog", "agent-lineage", "identity-authorization"].includes(
         page.slug,
       );
-  const err = ds.error ?? (mode === "demo" ? sessionQuery.error : null);
-  const navRole = mode === "live" && !data ? "Auditor" : role;
+  const navRole = ctx.role;
   const navigation = (
     <>
       <div className="brand-area">
@@ -809,7 +862,7 @@ function Workspace({ initial }: { initial: string }) {
                 title={section}
                 onClick={() => {
                   if (collapsed && !mobile) {
-                    Col(false);
+                    changeCollapse(false);
                     Open([section]);
                   } else
                     Open((prev) =>
@@ -828,11 +881,12 @@ function Workspace({ initial }: { initial: string }) {
                   {items.map((p) => (
                     <a
                       key={p.slug}
-                      href={"/" + p.slug}
+                      href={workspaceHref(p.slug, search)}
                       aria-current={p.slug === page.slug ? "page" : undefined}
                       title={p.title}
                       onClick={(e) => {
-                        if (e.ctrlKey || e.metaKey) return;
+                        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+                          return;
                         e.preventDefault();
                         go(p.slug);
                       }}
@@ -848,7 +902,11 @@ function Workspace({ initial }: { initial: string }) {
         })}
       </nav>
       <div className="nav-bottom">
-        <button className="tour-launch" onClick={() => modal("tour")}>
+        <button
+          className="tour-launch"
+          aria-label="Product tour"
+          onClick={() => modal("tour")}
+        >
           <span>
             <I n="guide" size={17} />
           </span>
@@ -857,7 +915,7 @@ function Workspace({ initial }: { initial: string }) {
         </button>
         <button
           className="collapse-btn"
-          onClick={toggleCollapse}
+          onClick={() => changeCollapse(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           <I n={collapsed ? "expand" : "collapse"} size={15} />
@@ -881,17 +939,22 @@ function Workspace({ initial }: { initial: string }) {
         {mobile && (
           <button
             className="mobile-shade"
-            aria-label="Close navigation"
+            aria-label="Dismiss navigation"
             onClick={() => Mobile(false)}
           />
         )}
-        <aside className={"sidebar " + (mobile ? "mobile-open" : "")}>
+        <aside
+          id="workspace-navigation"
+          className={"sidebar " + (mobile ? "mobile-open" : "")}
+        >
           {navigation}
         </aside>
         <div className="workspace">
           <header className="topbar">
             <button
               aria-label="Open navigation"
+              aria-controls="workspace-navigation"
+              aria-expanded={mobile}
               className="mobile-menu icon-btn"
               onClick={() => Mobile(true)}
             >
@@ -906,7 +969,11 @@ function Workspace({ initial }: { initial: string }) {
               <b>{page.title}</b>
             </div>
             <div className="top-actions">
-              <button className="global-search" onClick={() => modal("search")}>
+              <button
+                className="global-search"
+                aria-label="Search workspace"
+                onClick={() => modal("search")}
+              >
                 <I n="search" size={15} />
                 <span>Search workspace</span>
                 <kbd>⌘ K</kbd>
@@ -965,8 +1032,11 @@ function Workspace({ initial }: { initial: string }) {
                       })
                     }
                     options={[
-                      "All groups",
-                      ...(data?.groups ?? (mode === "demo" ? groups : [])),
+                      ...new Set([
+                        "All groups",
+                        ...(search.get("group") ? [search.get("group")!] : []),
+                        ...(data?.groups ?? (mode === "demo" ? groups : [])),
+                      ]),
                     ]}
                     label="Organization group"
                     icon="org"
@@ -990,10 +1060,12 @@ function Workspace({ initial }: { initial: string }) {
                   />
                 ) : (
                   <span className="muted">
-                    {mode === "live"
-                      ? "Authenticated source"
-                      : "Synthetic telemetry"}{" "}
-                    · {err ? "Unavailable" : "Loading"}
+                    {mode === "live" ? "Live source" : "Synthetic telemetry"} ·{" "}
+                    {unsupported
+                      ? "View unsupported"
+                      : err
+                        ? "Unavailable"
+                        : "Loading"}
                   </span>
                 )}
                 <button
@@ -1010,30 +1082,46 @@ function Workspace({ initial }: { initial: string }) {
                     <I n={mode === "live" ? "plug" : "alert"} size={25} />
                   </div>
                   <h2>
-                    {mode === "live"
-                      ? "Live telemetry unavailable"
-                      : "Workspace unavailable"}
+                    {unsupported
+                      ? "Live view not supported"
+                      : mode === "live"
+                        ? "Live telemetry unavailable"
+                        : "Workspace unavailable"}
                   </h2>
                   <p>{err.message}</p>
                   <div className="btn-group">
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        void ds.refetch();
-                        if (sessionQuery.isError) void sessionQuery.refetch();
-                      }}
-                    >
-                      <I n="refresh" size={14} />
-                      Retry
-                    </button>
+                    {!unsupported && (
+                      <button
+                        className="btn"
+                        disabled={ds.isFetching || sessionQuery.isFetching}
+                        onClick={async () => {
+                          if (
+                            mode === "demo" &&
+                            sessionQuery.isError &&
+                            (await sessionQuery.refetch()).isError
+                          )
+                            return;
+                          const result = await ds.refetch();
+                          if (!result.isError)
+                            setDisconnection((last) =>
+                              last === disconnection ? null : last,
+                            );
+                        }}
+                      >
+                        <I n="refresh" size={14} />
+                        Retry
+                      </button>
+                    )}
                     {mode === "live" && (
                       <>
-                        <button
-                          className="btn"
-                          onClick={() => go("sniffer-dog")}
-                        >
-                          Open sensor records
-                        </button>
+                        {page.slug !== "sniffer-dog" && (
+                          <button
+                            className="btn"
+                            onClick={() => go("sniffer-dog")}
+                          >
+                            Open sensor records
+                          </button>
+                        )}
                         <button
                           className="btn primary"
                           onClick={() => changeMode("demo")}
@@ -1059,7 +1147,7 @@ function Workspace({ initial }: { initial: string }) {
       </div>
       {mod && <GlobalModal key={mod} name={mod} close={closeModal} />}
       {tour !== null && <Tour step={tour} setStep={T} close={closeTour} />}
-      {detail && (
+      {detail && data && (
         <Detail
           key={detail.slug + detail.row.id}
           row={detail.row}

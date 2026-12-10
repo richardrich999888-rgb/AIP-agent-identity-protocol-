@@ -13,9 +13,10 @@ export interface Desk {
   open: (row: Entry, slug?: string) => void;
   toast: (message: string) => void;
   refresh: () => void;
+  liveDisconnected: (message: string) => void;
   modal: (s: string) => void;
   changeMode: (mode: Mode) => void;
-  changeRole: (role: Role) => Promise<void>;
+  changeRole: (role: Role) => Promise<string | undefined>;
   command: boolean;
   toggleCommand: () => void;
 }
@@ -40,15 +41,22 @@ export async function request<T = any>(
           body: JSON.stringify(body),
         }),
   });
-  const data = (await res.json().catch(() => ({}))) as T & {
+  const data = (await res.json().catch(() => {
+    if (res.ok)
+      throw new Error(
+        "The workspace response could not be read. Retry the request.",
+      );
+    return {};
+  })) as T & {
     error?: { message?: string; code?: string };
   };
   if (!res.ok)
     throw Object.assign(
       new Error(
-        data.error?.message || "The workspace could not complete this request.",
+        data?.error?.message ||
+          "The workspace could not complete this request.",
       ),
-      { code: data.error?.code || "REQUEST_FAILED", status: res.status },
+      { code: data?.error?.code || "REQUEST_FAILED", status: res.status },
     );
   return data;
 }
