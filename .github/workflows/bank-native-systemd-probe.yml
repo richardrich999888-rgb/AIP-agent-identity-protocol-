@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: af22332e934d6dfd4a2a40bf5c1cc771e81681f3
+          ref: 6cc5f56b5e2f52ba2437bc006519184f06ff3ee7
           path: product
           persist-credentials: false
       - name: Build the real probe, collector and auditor
