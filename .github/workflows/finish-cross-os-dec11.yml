@@ -1,0 +1,31 @@
+name: Close completed cross-OS matrix
+on:
+  push:
+    branches: [codex/ui-cross-os-dec11-2026]
+    paths: ['.github/workflows/finish-cross-os-dec11.yml']
+permissions: {}
+jobs:
+  close-redundant-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel only the queued duplicate Mac after both other desktops passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -eu
+          base="repos/$GITHUB_REPOSITORY/actions/runs"
+          first="$base/48617560745"
+          test "$(gh api "$first" --jq '.head_sha')" = d5e310077d008006adcfb4115a23918b302e8525
+          test "$(gh api "$first" --jq '.head_branch')" = codex/ui-cross-os-dec11-2026
+          test "$(gh api "$base/48618383833" --jq '.conclusion')" = success
+          gh api "$first/jobs" > "$RUNNER_TEMP/desktop-jobs.json"
+          if jq -e '(.jobs | length) == 2 and (.jobs | any(.id == 149406573859 and .conclusion == "success")) and (.jobs | any(.id == 149406573670 and .status == "queued"))' "$RUNNER_TEMP/desktop-jobs.json" >/dev/null; then
+            gh api --silent --method POST "$first/cancel"
+            echo 'Cancellation accepted for unassigned redundant Mac runner.'
+          else
+            echo 'Queue changed. No cancellation requested.'
+          fi
