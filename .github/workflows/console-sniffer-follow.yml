@@ -1,0 +1,39 @@
+name: VANIAN Sniffer Dog follow disconnect
+on:
+  push:
+    branches: [codex/console-adverse-matrix-dec11]
+    paths: ['.github/workflows/console-sniffer-follow.yml', 'apps/vanian-console/tests/adverse-sniffer-follow.ts']
+permissions:
+  contents: read
+jobs:
+  adverse-browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/vanian-console
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/vanian-console/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build
+      - name: Exercise browser and real built Worker
+        run: node --import tsx tests/adverse-sniffer-follow.ts "$RUNNER_TEMP/matrix-results"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vanian-follow-chromium
+          path: ${{ runner.temp }}/matrix-results
+          if-no-files-found: warn
+          retention-days: 14
