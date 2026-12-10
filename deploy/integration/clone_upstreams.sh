@@ -2,12 +2,23 @@
 # Clone every upstream used by the VANIAN Console plan at the commit reviewed on 9 Dec 2026.
 # Upstream LICENSE and NOTICE files stay in place; list each project in THIRD_PARTY_NOTICES.md.
 set -euo pipefail
+# I0 checks source licences. Leave LFS objects for the reviewed model mirror.
+export GIT_LFS_SKIP_SMUDGE=1
 DEST="${1:-upstream}"
 mkdir -p "$DEST"
-clone() { local repo="$1" sha="$2" dir="$DEST/${1//\//__}";
-  [ -d "$dir/.git" ] || git clone --filter=blob:none "https://github.com/$repo" "$dir";
-  git -C "$dir" fetch --depth 1 origin "$sha" 2>/dev/null || true;
-  git -C "$dir" checkout --quiet "$sha"; echo "$repo @ $sha"; }
+clone() {
+  local repo="$1" sha="$2" dir="$DEST/${1//\//__}"
+  if [ -d "$dir/.git" ]; then
+    python3 -I "$(dirname "$0")/check_lfs_checkout.py" "$dir"
+  else
+    git clone --no-checkout --filter=blob:none "https://github.com/$repo" "$dir"
+  fi
+  if ! git -C "$dir" rev-parse --verify --quiet "$sha^{commit}" >/dev/null; then
+    git -C "$dir" fetch --filter=blob:none origin
+  fi
+  git -C "$dir" checkout --quiet --detach "$sha"
+  echo "$repo @ $sha"
+}
 scoped() { python3 -I "$(dirname "$0")/scoped_checkout.py" "$DEST" "$1"; }
 clone 0x4D31/galah 8f77b85e8927
 clone AI4Bharat/IndicBERT 489044192598

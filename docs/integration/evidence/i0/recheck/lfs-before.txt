@@ -1,0 +1,47 @@
+test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) ... Cloning into '/tmp/tmpluvgui4c/out/fixture__upstream'...
+warning: This repository uses promisor remotes. Some objects may not be loaded.
+
+  test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [pinned pointer] ... FAIL
+  test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [LFS downloads] ... FAIL
+  test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [default branch] ... FAIL
+
+======================================================================
+FAIL: test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [pinned pointer]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/22e7e406a2d6/aip-i0/deploy/integration/test_clone_lfs.py", line 57, in test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree
+    self.assertEqual((result / "model.weights").read_text().strip(), pointer)
+AssertionError: 'synthetic local bytes' != 'version https://git-lfs.github.com/spec/v[83 chars]e 22'
+- synthetic local bytes
++ version https://git-lfs.github.com/spec/v1
++ oid sha256:054f24605eb1b107d00afdd7ffe139d7b556554614077ca88cce69619074303c
++ size 22
+
+
+======================================================================
+FAIL: test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [LFS downloads]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/22e7e406a2d6/aip-i0/deploy/integration/test_clone_lfs.py", line 59, in test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree
+    self.assertEqual(list((result / ".git/lfs/objects").glob("*/*/*")), [])
+AssertionError: Lists differ: [PosixPath('/tmp/tmpluvgui4c/out/fixture__[94 chars]3c')] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+PosixPath('/tmp/tmpluvgui4c/out/fixture__upstream/.git/lfs/objects/05/4f/054f24605eb1b107d00afdd7ffe139d7b556554614077ca88cce69619074303c')
+
+- [PosixPath('/tmp/tmpluvgui4c/out/fixture__upstream/.git/lfs/objects/05/4f/054f24605eb1b107d00afdd7ffe139d7b556554614077ca88cce69619074303c')]
++ []
+
+======================================================================
+FAIL: test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree (__main__.LfsCheckoutTest.test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree) [default branch]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/22e7e406a2d6/aip-i0/deploy/integration/test_clone_lfs.py", line 61, in test_pin_checkout_leaves_weights_as_pointers_and_skips_default_tree
+    self.assertNotIn(marker, objects.splitlines())
+AssertionError: '29a54df876f180d916c7e5bc9ee5c44e1c91b65c' unexpectedly found in ['127a8a2907c625d24388a6151c67c88b7c667144', '177068e7560676fdd2b46afbc5aae7250d8433c4', '29a54df876f180d916c7e5bc9ee5c44e1c91b65c', '59ff22e819b804430c76e4bebc6d9d9409d22476', 'c43d95fa2574fa53cf705d30e07526195271f77a', 'd0ef4047bc109521e18c6e206c083cf8665cb10b', 'ea9f97ebf32f96a389327c63f722b7c0da047add']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.816s
+
+FAILED (failures=3)
