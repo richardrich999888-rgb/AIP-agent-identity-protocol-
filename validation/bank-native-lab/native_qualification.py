@@ -86,6 +86,15 @@ try:
         wait_for(lambda:batches.exists() and batches.stat().st_size,16,"no attested batches from the installed systemd probe")
         pid=int(read_status("MainPID"));proc=Path('/proc')/str(pid)
         proof['probe_uid']=proc.stat().st_uid
+        projected=proc/"root/sys/kernel/tracing"
+        files=sorted(str(f.relative_to(projected)) for f in projected.rglob("*") if f.is_file())
+        proof['service_tracefs_file_count']=len(files)
+        proof['service_tracefs_names']=files[:16]
+        assert files and len(files)==12 and all(Path(f).name in {"id","format"} for f in files), "unexpected projected files"
+        assert not (projected/'tracing_on').exists(), "service can see the runtime trace control"
+        assert all((projected/f).stat().st_uid==0 and (projected/f).stat().st_mode & 0o022==0 for f in files), "metadata not root owned and protected"
+        proof['metadata_root_owned_readonly']=True
+        proof['service_has_kernel_trace_control']=False
         proof['collector_key_inaccessible_to_probe_user']=subprocess.run(['runuser','-u','aip-probe','--','test','-r',str(work/'collector.key.wrapped')]).returncode==1
         status=(proc/"status").read_text().splitlines()
         proof['effective_capabilities']=next(l for l in status if l.startswith("CapEff:")).split()[1]
