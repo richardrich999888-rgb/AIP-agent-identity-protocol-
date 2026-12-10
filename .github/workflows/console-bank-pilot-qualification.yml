@@ -18,12 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Confirm the tested application revision
         run: |
           revision=3d85ba95cd48a7c2bcf0d87573b614d713f7415e
-          test "$(git rev-parse HEAD^1)" = "$revision"
+          git merge-base --is-ancestor "$revision" HEAD
           test -z "$(git diff --name-only "$revision" HEAD -- .)"
           echo "VANIAN_CONSOLE_REVISION=$revision" >> "$GITHUB_ENV"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
