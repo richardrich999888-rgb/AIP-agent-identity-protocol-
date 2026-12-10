@@ -220,7 +220,16 @@ export async function live(
     );
   if (res!.headers.get("X-Vanian-Tenant") !== m.tenant)
     fail(502, "TENANT_MISMATCH", "The source returned a mismatched tenant.");
-  const parsed = listing.safeParse(await res!.json());
+  const text = await res.text().catch(() =>
+    fail(503, "SOURCE_OFFLINE", "The telemetry response was interrupted."),
+  );
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    fail(502, "INVALID_CONTRACT", "The source returned invalid telemetry JSON.");
+  }
+  const parsed = listing.safeParse(payload);
   if (!parsed.success || parsed.data.meta.role !== m.role)
     fail(
       502,

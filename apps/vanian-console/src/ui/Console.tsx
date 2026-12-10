@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -526,10 +526,15 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
               d.data ? stamp(d.data.meta.asOf, true) : "Unavailable",
             ],
             [
-              "Processed",
+              d.sourceUnavailable ? "Last verified at" : "Processed",
               d.data ? stamp(d.data.meta.processedAt, true) : "Unavailable",
             ],
-            ["Status", d.data?.meta.status ?? "Disconnected"],
+            [
+              "Status",
+              d.sourceUnavailable
+                ? "Source unavailable"
+                : (d.data?.meta.status ?? "Disconnected"),
+            ],
             [
               "Window",
               d.data
@@ -628,8 +633,12 @@ function Workspace({ initial }: { initial: string }) {
   useEffect(() => {
     if (mode === "demo" && sessionQuery.data) R(sessionQuery.data.role);
   }, [mode, sessionQuery.data]);
+  const queryKey = useMemo(
+    () => ["data", page.api, mode, location.search, role],
+    [page.api, mode, location.search, role],
+  );
   const ds = useQuery({
-    queryKey: ["data", page.api, mode, location.search, role],
+    queryKey,
     queryFn: () =>
       request<Bundle>(page.api, mode, new URLSearchParams(location.search)),
     enabled: ready && (mode === "live" || sessionQuery.isSuccess),
@@ -637,6 +646,25 @@ function Workspace({ initial }: { initial: string }) {
     retry: false,
   });
   const data = ds.data;
+  // An EventSource failure does not set the workspace query's error. Associate
+  // that failure with the last successful read of this specific scoped query.
+  const [archiveOutage, setArchiveOutage] = useState<{
+    scope: string;
+    readAt: number;
+  } | null>(null);
+  const scope = JSON.stringify(queryKey);
+  const reportArchiveOutage = useCallback(() => {
+    // A refresh begun before the stream failure cannot establish recovery.
+    void qClient.cancelQueries({ queryKey, exact: true });
+    const readAt = qClient.getQueryState(queryKey)?.dataUpdatedAt;
+    if (readAt !== undefined) setArchiveOutage({ scope, readAt });
+  }, [qClient, queryKey, scope]);
+  const sourceUnavailable =
+    mode === "live" &&
+    (ds.isError ||
+      (archiveOutage?.scope === scope &&
+        archiveOutage.readAt === ds.dataUpdatedAt));
+
   useEffect(() => {
     if (data?.meta.role && data.meta.role !== role) R(data.meta.role);
   }, [data?.meta.role, role]);
@@ -722,6 +750,7 @@ function Workspace({ initial }: { initial: string }) {
   const ctx = {
     page,
     selectedRowId: detail?.row.id,
+    sourceUnavailable,
     mode,
     role,
     params: search,
@@ -986,6 +1015,7 @@ function Workspace({ initial }: { initial: string }) {
                 {data ? (
                   <ProvenanceLine
                     meta={data.meta}
+                    unavailable={sourceUnavailable}
                     onClick={() => modal("provenance")}
                   />
                 ) : (
@@ -1047,7 +1077,7 @@ function Workspace({ initial }: { initial: string }) {
               ) : !data ? (
                 <Loading />
               ) : mode === "live" ? (
-                <LiveRecords />
+                <LiveRecords reportArchiveOutage={reportArchiveOutage} />
               ) : isHome ? (
                 <Home />
               ) : (

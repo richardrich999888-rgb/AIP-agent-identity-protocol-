@@ -300,10 +300,26 @@ export function Badge({
 export function ProvenanceLine({
   meta,
   onClick,
+  unavailable = false,
 }: {
   meta: Provenance;
   onClick?: () => void;
+  unavailable?: boolean;
 }) {
+  const lastRead = `Last verified at ${stamp(meta.processedAt, true)}`;
+  if (unavailable) {
+    return (
+      <button
+        className="source-line"
+        onClick={onClick}
+        aria-live="polite"
+        title={`${meta.source} · Source unavailable · ${lastRead}`}
+      >
+        Source unavailable · {lastRead}
+        <I n="info" size={12} />
+      </button>
+    );
+  }
   return (
     <button
       className="source-line"

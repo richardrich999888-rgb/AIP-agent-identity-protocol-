@@ -554,3 +554,94 @@ test("inventory row density persists and keyboard inspection retains the selecte
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("tbody tr[aria-current]")).toHaveCount(0);
 });
+
+test("an archive outage labels historical data until a fresh read succeeds", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.SELF_SAMPLE_GENERATOR || !process.env.OBSERVER_VERIFIER,
+    "Requires the original native verifier and self-process sample generator",
+  );
+  const live = await connectedSite();
+  const header = page.locator(".mode-row .source-line");
+  const follow = page.getByRole("button", { name: "Follow archive updates" });
+  const pause = page.getByRole("button", { name: "Pause archive updates" });
+  const rows = page.locator("main tbody tr");
+  try {
+    await page.setExtraHTTPHeaders({ "oai-authenticated-user-id": live.subject });
+    await page.goto(live.url + "/sniffer-dog?mode=live");
+    await expect(rows).toHaveCount(3);
+    const snapshotRead = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/snifferdog/events" && response.ok();
+    });
+    await follow.click();
+    await snapshotRead;
+    await expect(pause).toBeVisible();
+    live.setAvailable(false);
+    await expect(follow).toBeVisible({ timeout: 20000 });
+    await expect(header).toContainText(/last verified at/i);
+    await expect(rows).toHaveCount(3);
+    live.setAvailable(true);
+    await follow.click();
+    await expect(header).not.toContainText(/last verified at/i);
+    await pause.click();
+
+    await page.goto(live.url + "/runtime-activity?mode=live");
+    await expect(rows).toHaveCount(3);
+    await page.getByRole("button", { name: "Poll every 5 seconds" }).click();
+    await rows.first().click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    live.setAvailable(false);
+    await expect(drawer).toContainText(/last known record/i, { timeout: 20000 });
+    await expect(header).toContainText(/last verified at/i);
+    await expect(rows).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Close dialog" }).click();
+    live.setAvailable(true);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(header).not.toContainText(/last verified at/i);
+  } finally {
+    await page.goto("about:blank");
+    await live.close();
+  }
+});
+
+test("a missing record in a successful detail response is unavailable", async ({ page }) => {
+  test.skip(
+    !process.env.SELF_SAMPLE_GENERATOR || !process.env.OBSERVER_VERIFIER,
+    "Requires the original native verifier and self-process sample generator",
+  );
+  const live = await connectedSite();
+  try {
+    await page.setExtraHTTPHeaders({ "oai-authenticated-user-id": live.subject });
+    await page.goto(live.url + "/runtime-activity?mode=live");
+    const row = page.locator("main tbody tr").first();
+    await expect(row).toBeVisible();
+    const isDetailRead = (url: URL) =>
+      url.pathname === "/api/runtime" && url.searchParams.has("id");
+    // Keep the list available and read a valid, empty archive view for the open record.
+    await page.route(isDetailRead, async route => {
+      const empty = new URL(route.request().url());
+      empty.searchParams.set("q", "record-removed-from-test-snapshot");
+      const response = await route.fetch({ url: empty.href });
+      await route.fulfill({ response });
+    });
+    const detail = page.waitForResponse(response => isDetailRead(new URL(response.url())));
+    await row.click();
+    const reply = await detail;
+    expect(reply.status()).toBe(200);
+    const data = await reply.json();
+    expect(data.rows).toHaveLength(0);
+    expect(data.selected).toBeUndefined();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toContainText("Record unavailable");
+    await expect(drawer).toContainText("The last successful read did not include this record.");
+    await expect(drawer.getByText("Verified", { exact: true })).toHaveCount(0);
+    await expect(drawer.getByRole("button", { name: "Export record" })).toHaveCount(0);
+  } finally {
+    await page.goto("about:blank");
+    await live.close();
+  }
+});

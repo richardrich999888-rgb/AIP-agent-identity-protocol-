@@ -66,7 +66,11 @@ const gatewayAgents: Column[] = [
   ["blocked", "Blocked"],
   ["at", "Last seen"],
 ];
-export default function LiveRecords() {
+export default function LiveRecords({
+  reportArchiveOutage,
+}: {
+  reportArchiveOutage: () => void;
+}) {
   const d = useDesk(),
     b = d.data!,
     [auto, A] = useState(false),
@@ -81,20 +85,25 @@ export default function LiveRecords() {
       const feed = new EventSource(
         "/api/snifferdog/stream?" + query.toString(),
       );
-      feed.onopen = () => setStreamStatus("Following verified archive updates");
-      feed.addEventListener("snapshot", d.refresh);
+      feed.addEventListener("snapshot", () => {
+        setStreamStatus("Following verified archive updates");
+        d.refresh();
+      });
       feed.addEventListener("unavailable", () => {
         feed.close();
+        reportArchiveOutage();
         A(false);
         setStreamStatus("Archive source unavailable. Follow again to retry.");
       });
-      feed.onerror = () =>
+      feed.onerror = () => {
+        reportArchiveOutage();
         setStreamStatus("Reconnecting to the archive source");
+      };
       return () => feed.close();
     }
     const t = setInterval(d.refresh, 5000);
     return () => clearInterval(t);
-  }, [auto, d.refresh, followArchives, filters]);
+  }, [auto, d.refresh, followArchives, filters, reportArchiveOutage]);
   const observer =
       [
         "sniffer-dog",
@@ -145,7 +154,11 @@ export default function LiveRecords() {
         <RuntimeMasthead />
       )}
       <Card
-        title="Connected evidence source"
+        title={
+          d.sourceUnavailable
+            ? "Last known archive snapshot"
+            : "Connected evidence source"
+        }
         action={
           <button
             className="btn small"
@@ -174,9 +187,17 @@ export default function LiveRecords() {
         <DataPairs
           items={[
             ["Source", b.meta.source],
-            ["Processing", b.meta.status],
+            [
+              d.sourceUnavailable
+                ? "Last known processing status"
+                : "Processing",
+              b.meta.status,
+            ],
             ["Observation time", stamp(b.meta.asOf, true)],
-            ["Verified at", stamp(b.meta.processedAt, true)],
+            [
+              d.sourceUnavailable ? "Last verified at" : "Verified at",
+              stamp(b.meta.processedAt, true),
+            ],
             ["Tenant group", b.meta.group],
           ]}
         />
@@ -259,7 +280,9 @@ export default function LiveRecords() {
               ? "Tools and scans"
               : d.page.title
             : observer
-              ? "Signed runtime observations"
+              ? d.sourceUnavailable
+                ? "Last known signed runtime observations"
+                : "Signed runtime observations"
               : authority
                 ? "Signed authorizations"
                 : evidence

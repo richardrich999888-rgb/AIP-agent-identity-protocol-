@@ -32,6 +32,7 @@ export async function connectedSite() {
       },
       token,
     );
+    let available = true;
     const site = await testSite({
       bindings: {
         VANIAN_API_ORIGIN: "https://reader.invalid",
@@ -43,6 +44,7 @@ export async function connectedSite() {
       outboundService: async (request) => {
         if (new URL(request.url).origin !== "https://reader.invalid")
           return new Response("Unexpected source", { status: 503 });
+        if (!available) return new Response("Test reader offline", { status: 503 });
         const response = await read(request);
         return new Response(await response.text(), {
           status: response.status,
@@ -53,6 +55,9 @@ export async function connectedSite() {
     return {
       url: site.url,
       subject,
+      setAvailable(value) {
+        available = value;
+      },
       async close() {
         try {
           await site.mf.dispose();
