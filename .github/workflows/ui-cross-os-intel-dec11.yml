@@ -1,0 +1,64 @@
+name: VANIAN alternate Mac adverse checks
+on:
+  push:
+    branches: [codex/ui-cross-os-dec11-2026]
+    paths: ['.github/workflows/ui-cross-os-intel-dec11.yml']
+permissions:
+  contents: read
+jobs:
+  native-desktop:
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHECK_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify product tree is exactly the pinned revision
+        run: |
+          git fetch --depth=1 origin 971fb77cdcb66abbef397c173d182b7117fa335f
+          test "$(git rev-parse HEAD:apps/vanian-console)" = "$(git rev-parse 971fb77cdcb66abbef397c173d182b7117fa335f:apps/vanian-console)"
+          mkdir -p cross-probe cross-evidence
+          node -e "require('fs').writeFileSync('cross-evidence/environment.json',JSON.stringify({platform:process.platform,arch:process.arch,release:require('os').release(),node:process.version,osImage:process.env.ImageOS,osImageVersion:process.env.ImageVersion,tree:require('child_process').execSync('git rev-parse HEAD:apps/vanian-console').toString().trim()},null,2))"
+      - name: Execute portable reader on every route and five failure conditions
+        working-directory: cross-probe
+        run: |
+          cp -R ../apps/vanian-console/src src
+          cp ../validation/ui-cross-os-dec11/probe.ts probe.ts
+          npm install --ignore-scripts --no-audit --no-fund --no-save zod@4.6.7 tsx@4.21.0
+          node --import tsx probe.ts ../cross-evidence/reader.json
+      - name: Install locked console dependencies
+        if: ${{ !cancelled() }}
+        working-directory: apps/vanian-console
+        run: npm run install:ci
+      - name: Build and verify native client bundle
+        working-directory: apps/vanian-console
+        run: npm run build
+      - name: Install native desktop browser
+        working-directory: apps/vanian-console
+        run: npx --no-install playwright install "$CHECK_BROWSER"
+      - name: Browser smoke and unavailable-state tests
+        working-directory: apps/vanian-console
+        run: |
+          cp ../../validation/ui-cross-os-dec11/browser.config.ts cross.config.ts
+          npx --no-install playwright test --config=cross.config.ts --grep 'all workspace routes serve|guided tour and fail-closed live mode|every navigation destination renders|home drill-down counts'
+      - name: Retain structured coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}-${{ matrix.browser }}
+          path: cross-evidence
+          retention-days: 14
