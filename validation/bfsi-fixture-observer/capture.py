@@ -14,6 +14,12 @@ out = Path(sys.argv[3]).resolve()
 out.mkdir()
 private = out.parent/'bfsi-collector-private'
 private.mkdir(mode=0o700)
+trusted=private/'trusted-bin'
+trusted.mkdir(mode=0o755)
+for name in ('aip-probe','aip-collector','aip-observe-verify','aip-execution-assurance','aip-tool-receipt'):
+    shutil.copyfile(bins/name,trusted/name)
+    (trusted/name).chmod(0o755)
+bins=trusted
 state = private/'state'
 state.mkdir()
 mount = out.parent/'bfsi-test-mount'
@@ -26,7 +32,14 @@ def store(path, obj):
     path.write_text(json.dumps(obj, indent=2,sort_keys=True)+'\n')
 
 def run(*args, check=True):
-    return subprocess.run([str(x) for x in args],text=True,capture_output=True,check=check)
+    completed=subprocess.run([str(x) for x in args],text=True,capture_output=True)
+    if check and completed.returncode:
+        # Only fixed local programs receive disposable synthetic inputs.
+        import re
+        ending=completed.stderr.strip().splitlines()[-1:]
+        diagnostic=re.sub(r'[a-fA-F0-9]{32,}', '[redacted]', ' '.join(ending))[:240]
+        raise RuntimeError(f'{Path(str(args[0])).name} exited {completed.returncode}: {diagnostic}')
+    return completed
 
 def save_checkpoint():
     for name in ARCHIVES:
