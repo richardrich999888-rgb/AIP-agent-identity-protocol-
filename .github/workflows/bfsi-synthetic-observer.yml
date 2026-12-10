@@ -1,0 +1,45 @@
+name: BFSI synthetic card and statement observation
+on:
+  push:
+    branches:
+      - codex/bfsi-synthetic-observer-dec10
+    paths:
+      - 'validation/bfsi-fixture-observer/**'
+      - '.github/workflows/bfsi-synthetic-observer.yml'
+permissions:
+  contents: read
+jobs:
+  native-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ae937db6e70b02d58ea39b5de230eced61de407f
+          path: fixture-authority-src
+          persist-credentials: false
+      - name: Install disposable lab dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq chrony poppler-utils strace python3-cryptography
+          sudo systemctl restart chrony
+          sudo chronyc waitsync 30 0.1 0.0 2
+      - name: Fetch original synthetic fixtures and pin gate source
+        run: /usr/bin/python3 validation/bfsi-fixture-observer/fetch_cases.py "$RUNNER_TEMP/bfsi-fixtures" fixture-authority-src
+      - uses: Swatinem/rust-cache@v2
+      - name: Build native probe, collector and offline verifier
+        run: cargo build --locked -p aip-probe -p aip-collector -p aip-observe-verify
+      - name: Run the gated fixtures under independent native observation
+        run: |
+          sudo /usr/bin/python3 validation/bfsi-fixture-observer/capture.py "$RUNNER_TEMP/bfsi-fixtures" "$GITHUB_WORKSPACE/target/debug" "$RUNNER_TEMP/bfsi-public"
+      - name: Retain public evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bfsi-synthetic-native-evidence
+          path: ${{ runner.temp }}/bfsi-public
+          retention-days: 14
+          if-no-files-found: warn
