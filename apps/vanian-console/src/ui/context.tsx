@@ -4,6 +4,7 @@ import type { Mode, Role, Bundle, Entry, PageDef } from "../types";
 export interface Desk {
   page: PageDef;
   selectedRowId?: string;
+  sourceUnavailable: boolean;
   mode: Mode;
   role: Role;
   params: URLSearchParams;

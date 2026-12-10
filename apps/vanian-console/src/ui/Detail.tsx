@@ -39,7 +39,14 @@ export default function Detail({
       queryFn: () => request<Bundle>(p.api, d.mode, q),
       retry: false,
     });
-  const r = query.data?.selected ?? row;
+  const selected = query.data?.selected;
+  const currentRecord =
+    d.mode === "live" && selected?.id !== row.id
+      ? query.data?.rows.find((candidate) => candidate.id === row.id)
+      : selected;
+  const r = currentRecord ?? row;
+  const lastKnown = d.mode === "live" && (query.isError || d.sourceUnavailable);
+  const snapshot = query.data?.meta ?? d.data?.meta;
   const [note, N] = useState(""),
     [status, St] = useState(r.state),
     [assignee, As] = useState(String(r.fields.assignee ?? "Unassigned")),
@@ -141,9 +148,10 @@ export default function Detail({
         {
           mode: d.mode,
           source: r.source,
-          snapshot: query.data?.meta.asOf,
-          processedAt: query.data?.meta.processedAt,
-          status: query.data?.meta.status,
+          snapshot: snapshot?.asOf,
+          processedAt: snapshot?.processedAt,
+          status: snapshot?.status,
+          ...(lastKnown ? { availability: "last-known" } : {}),
           record: r,
           related: query.data?.references ?? [],
           timeline: ts,
@@ -152,6 +160,23 @@ export default function Detail({
         2,
       ),
     );
+  if (d.mode === "live" && query.data && !currentRecord) {
+    return (
+      <Layer drawer title="Record details" close={close}>
+        <div className="drawer-body">
+          <h2>Record unavailable</h2>
+          <p role="status">
+            The last successful read did not include this record.
+          </p>
+          {query.isError && (
+            <p role="alert" className="error-msg">
+              {query.error.message}
+            </p>
+          )}
+        </div>
+      </Layer>
+    );
+  }
   return (
     <Layer
       drawer
@@ -169,10 +194,16 @@ export default function Detail({
       <div className="drawer-body">
         <div className="detail-hero">
           <div>
-            <Badge kind="violet">
-              {d.mode === "demo" ? "Simulation" : "Live telemetry"}
+            <Badge kind={lastKnown ? "amber" : "violet"}>
+              {lastKnown
+                ? "Last known record"
+                : d.mode === "demo"
+                  ? "Simulation"
+                  : "Live telemetry"}
             </Badge>{" "}
-            <Badge dot>{r.state}</Badge>{" "}
+            <Badge dot>
+              {lastKnown ? `Last recorded state: ${r.state}` : r.state}
+            </Badge>{" "}
             {isAlert && r.fields.risk && <Badge>{r.fields.risk}</Badge>}
           </div>
           <h2>{r.name}</h2>
@@ -180,6 +211,13 @@ export default function Detail({
             {r.id} · {stamp(r.at, true)}
           </p>
         </div>
+        {lastKnown && (
+          <p role="status" className="muted">
+            Source unavailable.{" "}
+            {snapshot &&
+              `Last verified at ${stamp(snapshot.processedAt, true)}.`}
+          </p>
+        )}
         {query.isError && (
           <p role="alert" className="error-msg">
             {query.error.message}
