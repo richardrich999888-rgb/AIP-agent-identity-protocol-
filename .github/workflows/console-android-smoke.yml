@@ -23,6 +23,10 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Install the official emulator's Ubuntu runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxcb-cursor0 libglu1-mesa libgl1 libasound2t64 libxkbcommon-x11-0 libxi6 libxrender1
       - name: Start Android and exercise native WebView with local Worker
         run: bash validation/console-android-lab/emulate.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
