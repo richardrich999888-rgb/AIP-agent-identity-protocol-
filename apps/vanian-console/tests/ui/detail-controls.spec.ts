@@ -196,3 +196,63 @@ test("policy links retain their search and changing simulation inputs clears old
     await instance.mf.dispose();
   }
 });
+
+test("filtered policy lists open the full registry for accurate neighbor moves", async ({
+  page,
+}) => {
+  const instance = await testSite();
+  try {
+    await page.goto(
+      instance.url + "/policies?q=Sensitive+data+egress&group=Finance",
+    );
+    await expect(page.locator(".policy-row")).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Move Sensitive data egress up" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Open full policy order" }).click();
+    await expect(page.locator(".policy-row")).toHaveCount(5);
+    await expect(
+      page.getByRole("textbox", { name: "Search policies" }),
+    ).toHaveValue("");
+    await page
+      .getByRole("button", { name: "Move Sensitive data egress up" })
+      .click();
+    await expect(page.locator(".policy-row").first()).toContainText(
+      "Sensitive data egress",
+    );
+    await page.reload();
+    await expect(page.locator(".policy-row").first()).toContainText(
+      "Sensitive data egress",
+    );
+  } finally {
+    await page.goto("about:blank");
+    await instance.mf.dispose();
+  }
+});
+
+test("workspace search offers configured feature shortcuts for each environment", async ({
+  page,
+}) => {
+  const fixture = await recordFixture();
+  try {
+    await page.setExtraHTTPHeaders({ "oai-authenticated-user-id": subject });
+    for (const mode of ["demo", "live"]) {
+      await page.goto(fixture.url + "/alerts?mode=" + mode);
+      await page
+        .getByRole("button", { name: "Search workspace", exact: true })
+        .first()
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("fixture");
+      const shortcuts = dialog.getByRole("button", { name: /^Search .+ for/ });
+      await expect(shortcuts).toHaveCount(mode === "live" ? 2 : 4);
+      const alerts = dialog.getByRole("button", { name: /^Search Alerts for/ });
+      await alerts.click();
+      await expect(page).toHaveURL(new RegExp("/alerts\\?.*q=fixture"));
+      expect(new URL(page.url()).searchParams.get("mode")).toBe(mode);
+    }
+  } finally {
+    await page.goto("about:blank");
+    await fixture.mf.dispose();
+  }
+});

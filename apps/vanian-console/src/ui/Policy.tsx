@@ -391,6 +391,16 @@ export function PolicyList() {
     searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const b = d.data!;
   const rows = b.rows;
+  const canReorder = d.mode === "demo" && d.role === "Administrator";
+  // The mutation swaps neighbors in the entire registry, including hidden rows.
+  const fullOrder =
+    !appliedSearch.trim() &&
+    b.meta.group === "All groups" &&
+    (d.params.get("sort") ?? "priority") === "priority" &&
+    (d.params.get("dir") ?? "asc") === "asc" &&
+    !Object.keys(b.facets ?? {}).some(
+      (key) => key !== "group" && d.params.has(key),
+    );
   const [moving, Move] = useState(false);
   useEffect(() => {
     Q(appliedSearch);
@@ -433,6 +443,17 @@ export function PolicyList() {
             onChange={(e) => search(e.target.value)}
           />
         </label>
+        {canReorder && !fullOrder && (
+          <button
+            className="btn"
+            onClick={() => {
+              clearTimeout(searchTimer.current);
+              d.go("policies?group=All+groups");
+            }}
+          >
+            Open full policy order
+          </button>
+        )}
         {d.role === "Administrator" && d.mode === "demo" && (
           <button className="btn primary" onClick={() => E(null)}>
             <I n="plus" size={15} />
@@ -459,7 +480,7 @@ export function PolicyList() {
               <Badge dot>{r.state}</Badge>
               <I n="right" size={16} />
             </button>
-            {d.role === "Administrator" && (
+            {canReorder && fullOrder && (
               <div className="order-controls">
                 <button
                   className="icon-btn"

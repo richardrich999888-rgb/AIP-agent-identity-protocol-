@@ -315,7 +315,10 @@ function GlobalModal({ name, close }: { name: string; close: () => void }) {
           </label>
           <div className="search-results">
             {s &&
-              ["ai-agents", "ai-applications", "alerts", "conversations"].map(
+              (d.mode === "live"
+                ? ["ai-agents", "alerts"]
+                : ["ai-agents", "ai-applications", "alerts", "conversations"]
+              ).map(
                 (sl) => (
                   <button
                     key={sl}
