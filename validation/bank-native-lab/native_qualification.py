@@ -17,7 +17,7 @@ import time
 repo = Path(sys.argv[1]).resolve()
 out = Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-proof = {"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=repo,text=True).strip(),"kernel": platform.release(), "mode":"Actual non-root host systemd unit, same disposable CI VM as a separate collector process on loopback", "success":False}
+proof = {"source":subprocess.check_output(["git","rev-parse","HEAD"],cwd=repo,text=True).strip(),"kernel": platform.release(), "mode":"Actual non-root host systemd unit, separate collector network namespace on the same disposable VM; exact unit from staged target-profile archive", "success":False}
 collector = None
 children=[]
 unit = "aip-probe.service"
@@ -36,11 +36,15 @@ def save():
 try:
     if os.getuid()!=0: raise RuntimeError("ephemeral systemd VM required for installation")
     binaries=repo/"target/debug"
+    call("ip","netns","add","qa-collector")
+    call("ip","link","add","qa-host","type","veth","peer","name","qa-col")
+    call("ip","link","set","qa-col","netns","qa-collector")
+    call("ip","addr","add","192.0.2.1/30","dev","qa-host")
+    call("ip","link","set","qa-host","up")
+    call("ip","-n","qa-collector","addr","add","192.0.2.2/30","dev","qa-col")
+    call("ip","-n","qa-collector","link","set","qa-col","up")
+    call("ip","-n","qa-collector","link","set","lo","up")
     call("install","-m","0755",str(binaries/"aip-probe"),"/usr/local/bin/aip-probe")
-    unitfile=repo/"deploy/pilot/systemd/aip-probe.service"
-    proof['unit_sha256']=hashlib.sha256(unitfile.read_bytes()).hexdigest()
-    call("install","-m","0644",str(unitfile),"/etc/systemd/system/"+unit)
-    call("systemctl","daemon-reload")
     call("useradd","--system","--no-create-home","--shell","/usr/sbin/nologin","aip-probe")
     key_dir=Path('/var/lib/aip-probe')
     call("install","-d","-m","0700","-o","aip-probe","-g","aip-probe",str(key_dir))
@@ -53,22 +57,36 @@ try:
         (work/"probes.json").write_text(json.dumps([{k:enroll[k] for k in ("probe_id","transport_pubkey_hex")}]))
         (work/"pass").write_text(secrets.token_hex(32));os.chmod(work/"pass",0o600)
         state=work/"state";state.mkdir()
-        col_env=dict(os.environ,AIP_COLLECTOR_OBSERVER_ID="qa.bank.collector",AIP_COLLECTOR_KEY_VERSION="1",AIP_COLLECTOR_KEY_PATH=str(work/"collector.key.wrapped"),AIP_COLLECTOR_PASSPHRASE_FILE=str(work/"pass"),AIP_COLLECTOR_STATE_DIR=str(state),AIP_COLLECTOR_LISTEN="127.0.0.1:30761",AIP_COLLECTOR_PROBES_PATH=str(work/"probes.json"),AIP_COLLECTOR_NOISE_KEY_PATH=str(work/"noise.key.json"),AIP_COLLECTOR_REQUIRE_SYNCED_CLOCK="1",AIP_COLLECTOR_CONTINUITY="strict")
+        col_env=dict(os.environ,AIP_COLLECTOR_OBSERVER_ID="qa.bank.collector",AIP_COLLECTOR_KEY_VERSION="1",AIP_COLLECTOR_KEY_PATH=str(work/"collector.key.wrapped"),AIP_COLLECTOR_PASSPHRASE_FILE=str(work/"pass"),AIP_COLLECTOR_STATE_DIR=str(state),AIP_COLLECTOR_LISTEN="192.0.2.2:30761",AIP_COLLECTOR_PROBES_PATH=str(work/"probes.json"),AIP_COLLECTOR_NOISE_KEY_PATH=str(work/"noise.key.json"),AIP_COLLECTOR_REQUIRE_SYNCED_CLOCK="1",AIP_COLLECTOR_CONTINUITY="strict")
         with (work/"collector.log").open("w") as f:
-            collector=subprocess.Popen([str(binaries/"aip-collector")],env=col_env,stdout=f,stderr=f)
+            collector=subprocess.Popen(["ip","netns","exec","qa-collector",str(binaries/"aip-collector")],env=col_env,stdout=f,stderr=f)
         try:
             wait_for(lambda:(state/"noise.pub").exists(),20,"collector did not become ready")
         except Exception:
             proof['collector_exit']=collector.poll()
             proof['collector_start_diagnostic']=(work/"collector.log").read_text()[-450:]
             raise
-        vals={"AIP_PROBE_ID":"qa.bank.probe","AIP_PROBE_COLLECTOR_ENDPOINT":"127.0.0.1:30761","AIP_PROBE_COLLECTOR_NOISE_PUBKEY":(state/"noise.pub").read_text().strip(),"AIP_PROBE_KEY_PATH":str(key_dir/"transport.key.json"),"AIP_PROBE_SENSORS":"sched,cgroup,sockstate,connector","AIP_PROBE_BATCH_INTERVAL_MS":"1000"}
-        Path("/etc/aip/probe.env").write_text("".join(f"{k}={v}\n" for k,v in vals.items()))
+        vals={"AIP_PROBE_ID":"qa.bank.probe","AIP_PROBE_COLLECTOR_ENDPOINT":"192.0.2.2:30761","AIP_PROBE_COLLECTOR_NOISE_PUBKEY":(state/"noise.pub").read_text().strip(),"AIP_PROBE_KEY_PATH":str(key_dir/"transport.key.json"),"AIP_PROBE_SENSORS":"sched,cgroup,sockstate,connector","AIP_PROBE_BATCH_INTERVAL_MS":"1000"}
+        cfg=work/"probe.env"
+        cfg.write_text("".join(f"{k}={v}\n" for k,v in vals.items()))
+        package=repo/"deploy/enterprise/linux/package.py"; archive=work/"runtime.tar"
+        call("python3",str(package),"build","--target","x86_64-unknown-linux-gnu","--source-commit",proof["source"],"--bin-dir",str(binaries),"--output",str(archive))
+        stage=work/"staged";stage.mkdir()
+        call("python3",str(package),"install","--role","probe","--archive",str(archive),"--expected-sha256",hashlib.sha256(archive.read_bytes()).hexdigest(),"--config",str(cfg),"--root",str(stage))
+        for f in stage.rglob("*"):
+            if f.is_file():
+                dest=Path("/")/f.relative_to(stage);dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(f,dest)
+        unitfile=Path("/etc/systemd/system")/unit
+        proof['unit_sha256']=hashlib.sha256(unitfile.read_bytes()).hexdigest()
+        call("systemctl","daemon-reload")
+
         call("systemctl","start",unit)
         batches=state/"attested.archive.jsonl"
         wait_for(lambda:batches.exists() and batches.stat().st_size,16,"no attested batches from the installed systemd probe")
         pid=int(read_status("MainPID"));proc=Path('/proc')/str(pid)
         proof['probe_uid']=proc.stat().st_uid
+        proof['collector_key_inaccessible_to_probe_user']=subprocess.run(['runuser','-u','aip-probe','--','test','-r',str(work/'collector.key.wrapped')]).returncode==1
         status=(proc/"status").read_text().splitlines()
         proof['effective_capabilities']=next(l for l in status if l.startswith("CapEff:")).split()[1]
         proof['no_new_privs']=next(l for l in status if l.startswith("NoNewPrivs:")).split()[1]
@@ -94,7 +112,11 @@ try:
         check=call(str(binaries/'aip-observe-verify'),'--observer-id','qa.bank.collector','--key-version','1','--pubkey-file',str(state/'observer.pub'),'--batches',str(batches),'--health',str(state/'health.archive.jsonl'),text=True,capture_output=True)
         proof['offline_verifier']=check.stdout.strip()
         assert proof['probe_uid']==pwd.getpwnam('aip-probe').pw_uid != 0
-        assert proof['no_new_privs']=='1'
+        assert proof['no_new_privs']=='1' and proof['collector_key_inaccessible_to_probe_user']
+        assert int(proof['effective_capabilities'],16)==(1<<38 | 1<<12), "unexpected effective capability set"
+        states=collections.Counter(json.loads(x)["health"]["state"] for x in (state/"health.archive.jsonl").read_text().splitlines() if x)
+        proof['signed_health_states']=dict(states)
+        assert len(mechanisms)==4, "configured mechanisms not evidenced in collector archive"
         assert len(marked)==len(expected)>0
         assert 'VERIFIED' in check.stdout and len(raw)>=2
         proof['success']=True
@@ -106,6 +128,7 @@ finally:
         proof['service_diagnostics']=[s for s in j.stdout.splitlines() if any(marker in s for marker in ['aip-probe:','Failed at step','Failed to locate','Permission denied'])][-12:]
     subprocess.run(["systemctl","stop",unit],capture_output=True)
     if collector and collector.poll() is None: collector.terminate();collector.wait(timeout=10)
+    subprocess.run(['ip','netns','del','qa-collector'],capture_output=True)
     for child in children:
         if child.poll() is None: child.terminate();child.wait(timeout=6)
     save()
