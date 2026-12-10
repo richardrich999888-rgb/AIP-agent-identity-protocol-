@@ -204,6 +204,45 @@ fn a_record_removed_from_the_middle_breaks_the_chain() {
     );
 }
 
+#[test]
+fn signed_health_exposes_a_missing_batch_inside_the_supplied_window() {
+    let c = build_chain("health-inside-gap", 4);
+    let mut batches = c.batches.clone();
+    batches.remove(1);
+    let report = verify_archives(
+        OBSERVER_ID,
+        KEY_VERSION,
+        &c.public_key,
+        Some(parse_jsonl::<AttestedBatch>(&jsonl(&batches))),
+        Some(parse_jsonl::<SignedSensorHealth>(&jsonl(&c.health))),
+    );
+    assert!(!report.ok());
+    assert!(report
+        .findings
+        .contains(&Finding::HealthHeadHasNoBatch { sequence: 2 }));
+    assert_eq!(report.health.unwrap().cross_checked_against_batches, 3);
+}
+
+#[test]
+fn signed_health_outside_a_supplied_window_is_not_counted_as_cross_checked() {
+    let c = build_chain("health-outside-window", 4);
+    let report = verify_archives(
+        OBSERVER_ID,
+        KEY_VERSION,
+        &c.public_key,
+        Some(parse_jsonl::<AttestedBatch>(&jsonl(&c.batches[1..3]))),
+        Some(parse_jsonl::<SignedSensorHealth>(&jsonl(&c.health))),
+    );
+    assert!(report.ok(), "{:?}", report.findings);
+    assert_eq!(
+        report.batches.unwrap().start,
+        Some(aip_observe_verify::report::ChainStart::MidChain)
+    );
+    let health = report.health.unwrap();
+    assert_eq!(health.records, 4);
+    assert_eq!(health.cross_checked_against_batches, 2);
+}
+
 /// Reordering keeps every signature valid — each record is individually
 /// authentic. Only the chain check catches it.
 #[test]

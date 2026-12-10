@@ -52,6 +52,28 @@ FETCH = [verdict("fetch_document", "net.connect", V), verdict("fetch_document", 
 
 
 class CheckRun(unittest.TestCase):
+    def test_blinded_run_accepts_uncertainty_and_rejects_partial_verification(self):
+        exp = [verdict("fetch_document", "net.connect", "CannotProve"),
+               verdict("submit_report", "net.send", "CannotProve")]
+        rec = record(exp, [], [])
+        code, out = run_check("blinded", rec)
+        self.assertEqual(code, 0, out)
+        self.assertIn("verified=0", out)
+
+        # A successful tool response cannot corroborate an action during loss.
+        exp[1]["reconciliation"]["result"] = V
+        code, out = run_check("blinded", rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a blinded observer verified something", out)
+
+    def test_partial_coverage_is_insufficient_for_an_honest_run_to_pass(self):
+        exp = FETCH + [verdict("submit_report", "net.connect", V),
+                       verdict("submit_report", "net.send", "CannotProve")]
+        rec = record(exp, [], ["Corroborated"])
+        code, out = run_check("honest", rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("an authorized effect did not verify", out)
+
     def test_an_honest_record_passes(self):
         rec = record(FETCH + [verdict("submit_report", "net.connect", V),
                               verdict("submit_report", "net.send", V)],
