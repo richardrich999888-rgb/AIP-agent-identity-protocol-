@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react";
 import { useDesk, request } from "./context";
 import {
-  Field,
   DataPairs,
   Select,
   I,
@@ -14,11 +13,11 @@ import {
   saveFile,
 } from "./primitives";
 import { Card } from "./Home";
-import { Bars, Donut, TimeChart, CostChart } from "./charts";
-import { Table, exportRows } from "./Table";
+import { Bars, Donut, TimeChart } from "./charts";
+import { Table, exportRows, recordPages, useExportSignal } from "./Table";
 import { PolicyList } from "./Policy";
-import { analyticsTabs } from "../product";
-import { type Entry, type Column } from "../types";
+import { analyticsTabs, trendPeriod } from "../product";
+import { guards, type Entry, type Provenance } from "../types";
 import { RuntimeMasthead } from "./visual/RuntimeMasthead";
 import { OrbitalSensors } from "./visual/OrbitalSensors";
 import { Topology, type GraphExport } from "./visual/Topology";
@@ -62,6 +61,7 @@ function Tabs({
         <button
           key={v}
           className={v === current ? "on" : ""}
+          aria-pressed={v === current}
           onClick={() => onChange(v)}
         >
           {v}
@@ -143,7 +143,12 @@ function Discovery() {
             <Card title="Discovery activity">
               <TimeChart
                 points={b.trend ?? []}
-                onDay={(v) => d.go("runtime-activity?day=" + v.slice(0, 10))}
+                onDay={(at) =>
+                  d.go(
+                    "runtime-activity?" +
+                      new URLSearchParams(trendPeriod(at, b.meta.days)),
+                  )
+                }
               />
             </Card>
           </aside>
@@ -288,6 +293,15 @@ function Analytics() {
       }[d.page.slug] ||
         "Behavioral Activity");
   const [busy, B] = useState(false);
+  const beginExport = useExportSignal();
+  function drillDown(slug: string, filters: Record<string, string>) {
+    const query = new URLSearchParams(filters);
+    if (guards.includes(selected) && selected !== "Behavioral Activity") {
+      query.set("guardrail", selected);
+    }
+    if (selected === "SOC Dashboard") query.set("alert", "Yes");
+    d.go(slug + "?" + query.toString());
+  }
   return (
     <div className="analytics-layout">
       <aside className="card subnav">
@@ -300,6 +314,7 @@ function Analytics() {
             )}
             <button
               className={selected === t ? "on" : ""}
+              aria-pressed={selected === t}
               onClick={() => d.set({ view: t, page: null })}
             >
               {t}
@@ -322,6 +337,7 @@ function Analytics() {
               className="btn small"
               disabled={busy}
               onClick={async () => {
+                const signal = beginExport();
                 B(true);
                 try {
                   await exportRows(
@@ -330,9 +346,11 @@ function Analytics() {
                     d.params,
                     d.page.columns,
                     "analytics",
+                    signal,
+                    b.meta,
                   );
                 } catch (e) {
-                  d.toast((e as Error).message);
+                  if (!signal.aborted) d.toast((e as Error).message);
                 } finally {
                   B(false);
                 }
@@ -365,14 +383,8 @@ function Analytics() {
         >
           <TimeChart
             points={b.trend ?? []}
-            onDay={(v) =>
-              d.go(
-                "runtime-activity?day=" +
-                  v.slice(0, 10) +
-                  (selected === "Data Protection"
-                    ? "&guardrail=Data%20Protection"
-                    : ""),
-              )
+            onDay={(at) =>
+              drillDown("runtime-activity", trendPeriod(at, b.meta.days))
             }
           />
         </Card>
@@ -381,25 +393,21 @@ function Analytics() {
             <Bars
               items={m.intents ?? []}
               limit={10}
-              onClick={(v) =>
-                d.go("conversations?intent=" + encodeURIComponent(v))
-              }
+              onClick={(v) => drillDown("conversations", { intent: v })}
             />
           </Card>
           <Card title="Application breakdown">
             <Bars
               items={m.apps ?? []}
               limit={10}
-              onClick={(v) =>
-                d.go("conversations?app=" + encodeURIComponent(v))
-              }
+              onClick={(v) => drillDown("conversations", { app: v })}
             />
           </Card>
         </div>
         <Card title="User breakdown">
           <Bars
             items={m.users ?? []}
-            onClick={(v) => d.go("conversations?user=" + encodeURIComponent(v))}
+            onClick={(v) => drillDown("conversations", { user: v })}
           />
         </Card>
         <Table title="Underlying events" />
@@ -412,20 +420,26 @@ function Finops() {
     b = d.data!,
     s = b.stats ?? {},
     summ = b.summaries ?? {};
-  const [dim, D] = useState("Model"),
-    [budget, Bu] = useState(""),
+  const dim = d.params.get("dimension") ?? "Model";
+  const [budget, Bu] = useState(""),
     [saving, Sa] = useState(false);
-  const key = (
-    {
-      Model: "modelCost",
-      Provider: "providerCost",
-      Application: "appCost",
-      User: "userCost",
-      Department: "departmentCost",
-      Agent: "agentCost",
-    } as Record<string, string>
-  )[dim];
+  const dimensions: Record<string, [string, string]> = {
+    Model: ["modelCost", "model"],
+    Provider: ["providerCost", "provider"],
+    Application: ["appCost", "app"],
+    User: ["userCost", "actor"],
+    Department: ["departmentCost", "group"],
+    Agent: ["agentCost", "actor"],
+  };
+  const [key, filter] = dimensions[dim] ?? dimensions.Model;
   const r = summ[key] ?? [];
+  function showAllocation(name: string) {
+    const query = new URLSearchParams({ dimension: dim, [filter]: name });
+    if (dim === "User" || dim === "Agent") {
+      query.set("kind", dim === "User" ? "Human" : "Agent");
+    }
+    d.go(d.page.slug + "?" + query.toString());
+  }
   const limit = Number(b.stats?.budget ?? 0);
   return (
     <div className="stack">
@@ -467,26 +481,25 @@ function Finops() {
           <Select
             label="Cost dimension"
             value={dim}
-            onChange={D}
-            options={[
-              "Model",
-              "Provider",
-              "Application",
-              "User",
-              "Department",
-              "Agent",
-            ]}
+            onChange={(value) => d.set({ dimension: value })}
+            options={Object.keys(dimensions)}
           />
         }
       >
-        <CostChart items={r} />
+        <Bars items={r} financial limit={8} onClick={showAllocation} />
       </Card>
       <div className="double">
         <Card title="Cost trend">
           <TimeChart
             spend
             points={b.trend ?? []}
-            onDay={(v) => d.go("ai-finops?day=" + v.slice(0, 10))}
+            onDay={(at) =>
+              d.go(
+                d.page.slug +
+                  "?" +
+                  new URLSearchParams(trendPeriod(at, b.meta.days)),
+              )
+            }
           />
         </Card>
         <Card title="Budget & optimization">
@@ -673,6 +686,10 @@ function Accountability() {
                 : "Parent–child agent lineage"
           }
           onExport={graphExport}
+          canInspect={(node) =>
+            node.kind === "agent" &&
+            !!b.references?.some((row) => row.id === node.id)
+          }
           onSelect={(n) => {
             if (n.kind === "agent") {
               const r = b.references?.find((r) => r.id === n.id);
@@ -894,6 +911,117 @@ function Evidence() {
     </div>
   );
 }
+// Offline copies of docs/enterprise/INSTALLATION.md and the "Tenant-bound
+// HTTP adapter" section of apps/vanian-console/bridge/IMPLEMENTATION.md.
+const runbookRoot = "/runbooks/971fb77cdcb66abbef397c173d182b7117fa335f/";
+
+function SourceOnboarding() {
+  const d = useDesk();
+  const scope = d.data!.meta;
+  const beginExport = useExportSignal();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function captureBaseline() {
+    const signal = beginExport();
+    const query = new URLSearchParams({
+      days: String(scope.days),
+      group: scope.group,
+    });
+    const records: Pick<Entry, "id" | "at" | "group" | "source" | "state">[] =
+      [];
+    let provenance: Provenance | undefined;
+    setBusy(true);
+    setError("");
+    try {
+      for await (const page of recordPages("runtime", d.mode, query, signal)) {
+        if (
+          page.meta.days !== scope.days ||
+          page.meta.group !== scope.group ||
+          page.meta.role !== scope.role ||
+          page.meta.mode !== d.mode
+        ) {
+          throw new Error(
+            "The runtime reader returned a different workspace scope. Refresh and capture again.",
+          );
+        }
+        provenance ??= page.meta;
+        const from = Date.parse(provenance.start);
+        const to = Date.parse(provenance.end);
+        for (const { id, at, group, source, state } of page.rows) {
+          const time = Date.parse(at);
+          if (
+            !(time >= from && time <= to) ||
+            (scope.group !== "All groups" && group !== scope.group)
+          ) {
+            throw new Error(
+              "The runtime reader returned a record outside the selected group or time window.",
+            );
+          }
+          records.push({ id, at, group, source, state });
+        }
+      }
+      signal.throwIfAborted();
+      if (!provenance)
+        throw new Error("The runtime reader did not return a baseline.");
+      saveFile(
+        "vanian-" + d.mode + "-runtime-baseline.json",
+        JSON.stringify(
+          {
+            capturedAt: new Date().toISOString(),
+            provenance,
+            recordCount: records.length,
+            records,
+          },
+          null,
+          2,
+        ),
+      );
+    } catch (err) {
+      if (!signal.aborted) setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="Source onboarding">
+      <div className="setup-steps">
+        <a
+          className="btn small"
+          href={runbookRoot + "connector-setup.txt"}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <I n="key" />
+          Connector setup guide
+        </a>
+        <a
+          className="btn small"
+          href={runbookRoot + "sensor-installation.txt"}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <I n="radio" />
+          Sensor installation guide
+        </a>
+        <button disabled={busy} onClick={() => void captureBaseline()}>
+          <I n="download" />
+          {busy ? "Capturing baseline…" : "Download baseline"}
+        </button>
+        <button onClick={() => d.go("verification")}>
+          <I n="filecheck" />
+          Verify evidence
+        </button>
+      </div>
+      {error && (
+        <p className="error-msg" role="alert">
+          {error}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 function Administration() {
   const d = useDesk();
   if (d.page.slug === "settings")
@@ -951,28 +1079,7 @@ function Administration() {
     );
   return (
     <div className="stack">
-      {d.page.slug === "integrations" && (
-        <Card title="Source onboarding">
-          <div className="setup-steps">
-            {[
-              "Authorize connector",
-              "Install sensor",
-              "Capture baseline",
-              "Verify evidence",
-            ].map((s, i) => (
-              <button
-                key={s}
-                onClick={() =>
-                  i === 3 ? d.go("verification") : d.modal("connection")
-                }
-              >
-                <I n={["key", "radio", "activity", "filecheck"][i]} />
-                {s}
-              </button>
-            ))}
-          </div>
-        </Card>
-      )}
+      {d.page.slug === "integrations" && <SourceOnboarding />}
       {d.page.slug === "deployments" && (
         <Card title="Deployment architecture">
           <svg

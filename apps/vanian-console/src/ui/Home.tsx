@@ -1,5 +1,6 @@
 "use client";
 import { type ReactNode } from "react";
+import { trendPeriod } from "../product";
 import { useDesk } from "./context";
 import { I, Badge, fmt, money, stamp, ProvenanceLine } from "./primitives";
 import { Bars, Donut, Spark, TimeChart } from "./charts";
@@ -182,7 +183,12 @@ export default function Home() {
           </div>
           <TimeChart
             points={trend}
-            onDay={(d) => go("runtime-activity?day=" + d.slice(0, 10))}
+            onDay={(at) =>
+              go(
+                "runtime-activity?" +
+                  new URLSearchParams(trendPeriod(at, meta.days)),
+              )
+            }
           />
         </Card>
         <RuntimeMasthead compact />

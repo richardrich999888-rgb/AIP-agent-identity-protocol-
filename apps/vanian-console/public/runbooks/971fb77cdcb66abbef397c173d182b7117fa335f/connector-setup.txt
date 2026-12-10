@@ -1,0 +1,24 @@
+## Tenant-bound HTTP adapter
+
+`bridge/service.mjs` is a Node 22.13+ operator-side reader for signed observer archives and AIP run bundles. It binds to loopback. Place the operator's authenticated HTTPS endpoint in front of it for the hosted console. The reader does not start a probe or infer current sensor connectivity.
+
+1. Build the two native binaries from the pinned AIP workspace. Install them in an operator-owned directory.
+2. Create a restricted configuration using `bridge/service.config.example.json`. Provision each subject, role, tenant, operator-owned archive path and independently trusted public key. Omit an unavailable native source. Keep the example placeholders out of production.
+3. Supply a strong service credential through the process environment or the operator's secret manager as `VANIAN_BRIDGE_TOKEN`. Start `node bridge/service.mjs /etc/vanian/reader.json`. The server defaults to `127.0.0.1:8874`.
+4. Configure the console’s `VANIAN_API_ORIGIN` with the HTTPS reader endpoint and `VANIAN_API_TOKEN` with the matching credential. `VANIAN_LIVE_MEMBERS` maps the authenticated Site subject to its tenant and role. The reader independently checks the same subject, role and tenant on every call.
+
+| Read endpoint | Evidence returned |
+| --- | --- |
+| `/v1/overview`, `/v1/posture` | Time-scoped signed observations, sample and kernel event counts, unknown agent bindings and date series. |
+| `/v1/agents/lineage` | Record-scoped process relationships attested in signed observations, bounded by the actual PID evidence. |
+| `/v1/snifferdog/events`, `/v1/runtime`, `/v1/attribution` | Verified kernel events and process samples. Source mechanism, PID scope, collector timestamp and unresolved logical identity stay separate. |
+| `/v1/evidence`, `/v1/verification` | A complete archived observation chain, verifier status, key identity, digest, observed-item count, health and signed coverage assertions. |
+| `/v1/identity` | Signed AIP run evaluation including its authorized identity, gateway receipt state and actual reconciliation verdict. |
+
+An authenticated archive still labels the live sensor connection offline. Only the last collector attestation time describes the evidence on display. Full acquisition, first-party streaming, institutional enrollment, SSO, billing and other analytics are outside this adapter. Unknown modules return HTTP 501. Missing, partial, unverifiable or unavailable inputs return HTTP 503, without row counts or previous records. The known bundled historical captures are refused on live routes. The service projects allowlisted fields; raw process paths and prompts are never exposed by these routes. Remove or replace operator files atomically for a clean rollover.
+
+The review command exercises the actual native collector by measuring the test process under an ephemeral lab key. The TLS contract test trusts its short-lived local certificate only in the test subprocess. It covers valid native-backed reads, group scoping, incorrect tenant and credentials, and a required signed health file becoming incomplete. The test removes the private key and records when it finishes.
+
+The event projection includes a record-scoped 2D/3D graph. Kernel fork edges use the signed parent and child PID. Process samples connect only the measured PID to that sample. No graph promotes a PID into a logical AI agent, and unmatched scope or selection produces an empty graph.
+
+The overview service aggregates the entire filtered archive before pagination. It exposes signed records, kernel events, process samples and unbound observations, daily counts and type breakdowns. Home and Security Posture share the same measured data. Agent Lineage renders the available process relationships with their original evidence references. No application discovery, logical agent binding or continuous sensor coverage is inferred from these counts.

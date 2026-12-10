@@ -27,12 +27,14 @@ export async function request<T = any>(
   mode: Mode,
   params: URLSearchParams,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const qs = new URLSearchParams(params);
   qs.set("mode", mode);
   const res = await fetch("/api/" + api + "?" + qs.toString(), {
     credentials: "same-origin",
     cache: "no-store",
+    signal,
     ...(body === undefined
       ? {}
       : {

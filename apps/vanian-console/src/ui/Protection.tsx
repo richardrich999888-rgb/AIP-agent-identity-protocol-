@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card } from "./Home";
 import { useDesk, request } from "./context";
 import { Field, Select, I, Badge, stamp, money, fmt } from "./primitives";
@@ -10,6 +10,7 @@ export function DlpTest() {
     [result, R] = useState<any>(null),
     [err, E] = useState(""),
     [busy, B] = useState(false);
+  const selection = useRef(0);
   return (
     <Card
       title="Test a data protection control"
@@ -27,8 +28,10 @@ export function DlpTest() {
               "Public summary",
             ]}
             onChange={(v) => {
+              selection.current++;
               S(v);
               R(null);
+              E("");
             }}
           />
         </Field>
@@ -37,8 +40,10 @@ export function DlpTest() {
             label="Treatment"
             value={treatment}
             onChange={(v) => {
+              selection.current++;
               T(v);
               R(null);
+              E("");
             }}
             options={["Mask", "Redact", "Tokenize"]}
           />
@@ -50,15 +55,21 @@ export function DlpTest() {
         onClick={async () => {
           B(true);
           E("");
+          const tested = selection.current;
+          R(null);
           try {
-            R(
-              await request("protection/data/test", d.mode, d.params, {
+            const next = await request(
+              "protection/data/test",
+              d.mode,
+              d.params,
+              {
                 sample,
                 treatment,
-              }),
+              },
             );
+            if (tested === selection.current) R(next);
           } catch (e) {
-            E((e as Error).message);
+            if (tested === selection.current) E((e as Error).message);
           } finally {
             B(false);
           }

@@ -1,7 +1,6 @@
 "use client";
 import { useState, useId, useEffect, useRef } from "react";
 import type { Count, Point } from "../types";
-import { useDesk } from "./context";
 import { I, fmt, money } from "./primitives";
 const colors = [
   "#702ced",
@@ -63,7 +62,7 @@ export function TimeChart({
 }: {
   points: Point[];
   spend?: boolean;
-  onDay?: (at: string) => void;
+  onDay: (at: string) => void;
 }) {
   const [hover, H] = useState<number | null>(null);
   const id = useId().replaceAll(":", "");
@@ -187,7 +186,7 @@ export function TimeChart({
               y="13"
               width={
                 points.length === 1
-                  ? (right - left) / 2
+                  ? right - left
                   : ((right - left) / (points.length - 1)) *
                     (i === 0 || i === points.length - 1 ? 0.5 : 1)
               }
@@ -206,9 +205,12 @@ export function TimeChart({
               onMouseEnter={() => H(i)}
               onFocus={() => H(i)}
               onBlur={() => H(null)}
-              onClick={() => onDay?.(p.at)}
+              onClick={() => onDay(p.at)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") onDay?.(p.at);
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onDay(p.at);
+                }
               }}
             />
           </g>
@@ -359,73 +361,5 @@ export function Donut({
         ))}
       </div>
     </div>
-  );
-}
-export function CostChart({ items }: { items: Count[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { go } = useDesk();
-  useEffect(() => {
-    let disposed = false;
-    let instance: any, observer: ResizeObserver | undefined;
-    (async () => {
-      const [ec, charts, comp, render] = await Promise.all([
-        import("echarts/core"),
-        import("echarts/charts"),
-        import("echarts/components"),
-        import("echarts/renderers"),
-      ]);
-      if (disposed || !ref.current) return;
-      ec.use([
-        charts.BarChart,
-        comp.GridComponent,
-        comp.TooltipComponent,
-        render.SVGRenderer,
-      ]);
-      instance = ec.init(ref.current, undefined, { renderer: "svg" });
-      const data = items.slice(0, 8).reverse();
-      instance.setOption({
-        animation: false,
-        textStyle: { fontFamily: "Inter Variable, sans-serif", fontSize: 11 },
-        grid: { left: 115, right: 35, top: 10, bottom: 34 },
-        tooltip: { trigger: "axis", valueFormatter: (n: number) => money(n) },
-        xAxis: {
-          type: "value",
-          axisLabel: { formatter: "${value}" },
-          splitLine: { lineStyle: { type: "dashed", color: "#e8e3f2" } },
-        },
-        yAxis: {
-          type: "category",
-          data: data.map((x) => x.name),
-          axisLine: { show: false },
-          axisTick: { show: false },
-        },
-        series: [
-          {
-            type: "bar",
-            data: data.map((x) => x.value),
-            barMaxWidth: 19,
-            itemStyle: { color: "#8a50e9", borderRadius: [0, 4, 4, 0] },
-          },
-        ],
-      });
-      instance.on("click", (v: { name: string }) =>
-        go("ai-finops?q=" + encodeURIComponent(v.name)),
-      );
-      observer = new ResizeObserver(() => instance?.resize());
-      observer.observe(ref.current);
-    })().catch(() => {});
-    return () => {
-      disposed = true;
-      observer?.disconnect();
-      instance?.dispose();
-    };
-  }, [items, go]);
-  return (
-    <div
-      ref={ref}
-      className="costchart"
-      role="img"
-      aria-label={items.map((x) => x.name + " " + money(x.value)).join(", ")}
-    />
   );
 }
