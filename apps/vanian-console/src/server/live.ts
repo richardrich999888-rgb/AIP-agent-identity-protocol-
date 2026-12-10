@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { byApi, canRead } from "../navigation";
-import { fail } from "./access";
+import { fail, HttpFault } from "./access";
 import type { Role, Bundle } from "../types";
 const cells = z.record(z.string(), z.union([z.string(), z.number().finite(), z.boolean()]));
 const row = z.object({
@@ -92,6 +92,58 @@ const listing = z.object({
   groups: z.array(z.string()).optional(),
   facets: z.record(z.string(), z.array(z.string())).optional(),
 });
+// Use the native reader's verifier-output budget for each complete browser projection.
+const maxListingBytes = 8 * 1024 * 1024;
+
+async function readListing(res: Response): Promise<unknown> {
+  const tooLarge = () =>
+    fail(503, "SOURCE_TOO_LARGE", "The telemetry response exceeds the console size limit.");
+  if (Number(res.headers.get("Content-Length")) > maxListingBytes) {
+    void res.body?.cancel().catch(() => {});
+    return tooLarge();
+  }
+  if (!res.body)
+    fail(503, "SOURCE_INTERRUPTED", "The telemetry service did not deliver a response body.");
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let text = "", bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read().catch(() =>
+        fail(503, "SOURCE_INTERRUPTED", "The telemetry response was interrupted. Retry to read it again."),
+      );
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxListingBytes) return tooLarge();
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode()) as unknown;
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    if (error instanceof HttpFault) throw error;
+    fail(503, "SOURCE_INVALID_JSON", "The telemetry service returned unreadable JSON.");
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function isPayloadField(key: string): boolean {
+  const name = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return /prompt|response|preview|original|secret|content|payload|parameter|argument/.test(name)
+    || /(?:tool|function|call|request|raw)(?:input|output|result|args|params|body)/.test(name)
+    || /^(?:input|output|args|params|body|messages?|result|request|toolcalls?)$/.test(name)
+    || /(?:^|[._-])(?:args|params|body|input|output)(?:$|[._-])/i.test(key);
+}
+
+function isSafePayloadMetadata(key: string, value: string | number | boolean): boolean {
+  if (/secret/i.test(key)) return false;
+  if (/(?:sha256|digest|hash)$/i.test(key) && typeof value === "string")
+    return /^(?:sha256:)?[a-f0-9]{64}$/i.test(value);
+  return /(?:tokens?|bytes?|count|length)$/i.test(key) && typeof value === "number"
+    && Number.isSafeInteger(value) && value >= 0;
+}
+
 export async function live(
   req: Request,
   api: string,
@@ -135,7 +187,9 @@ export async function live(
       "Live workspace membership is unavailable.",
     );
   }
-  const m = Object.hasOwn(members!, uid!) ? members![uid!] : undefined;
+  if (!members || typeof members !== "object" || Array.isArray(members))
+    fail(503, "CONFIGURATION_ERROR", "Live workspace membership is unavailable.");
+  const m = Object.hasOwn(members, uid!) ? members[uid!] : undefined;
   if (
     !m ||
     !m.tenant ||
@@ -155,7 +209,12 @@ export async function live(
       "CAPABILITY_UNAVAILABLE",
       "Live mutations require a qualified enforcement connector.",
     );
-  const base = new URL(origin!);
+  let base: URL;
+  try {
+    base = new URL(origin!);
+  } catch {
+    fail(503, "CONFIGURATION_ERROR", "The telemetry origin is invalid.");
+  }
   if (base.protocol !== "https:" || base.username || base.password)
     fail(
       503,
@@ -212,6 +271,8 @@ export async function live(
       "SOURCE_REDIRECT",
       "The configured telemetry endpoint returned a redirect.",
     );
+  if (res!.status === 501)
+    fail(501, "LIVE_VIEW_UNSUPPORTED", "The connected reader does not implement this live view.");
   if (!res!.ok)
     fail(
       res!.status === 403 ? 403 : 503,
@@ -220,7 +281,9 @@ export async function live(
     );
   if (res!.headers.get("X-Vanian-Tenant") !== m.tenant)
     fail(502, "TENANT_MISMATCH", "The source returned a mismatched tenant.");
-  const parsed = listing.safeParse(await res!.json());
+  if (res!.status === 206 || res!.headers.has("Content-Range"))
+    fail(503, "SOURCE_INTERRUPTED", "The telemetry service returned a partial response.");
+  const parsed = listing.safeParse(await readListing(res!));
   if (!parsed.success || parsed.data.meta.role !== m.role)
     fail(
       502,
@@ -234,9 +297,14 @@ export async function live(
     ...(data.sensors ?? []),
     ...(data.selected ? [data.selected] : []),
   ]) {
-    for (const k of Object.keys(r.fields))
-      if (/prompt|response|preview|original|secret|content/i.test(k))
+    for (const [k, value] of Object.entries(r.fields))
+      if (isPayloadField(k) && !isSafePayloadMetadata(k, value))
         r.fields[k] = "[Redacted by console policy]";
   }
+  // Filter choices and chart group labels can echo values from the same columns.
+  for (const groups of [data.facets, data.summaries])
+    if (groups)
+      for (const key of Object.keys(groups))
+        if (isPayloadField(key)) delete groups[key];
   return data as Bundle;
 }
