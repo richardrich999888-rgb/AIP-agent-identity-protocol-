@@ -1,6 +1,8 @@
-# Reproduce the I0 qualification
+# Reproduce the 9 December I0 qualification
 
 The backend code revision is `b245ca669863df5a6aa73c757d2ba68a0f62bb41`. The console revision is `971fb77cdcb66abbef397c173d182b7117fa335f`. Check out each in its own directory. Run the backend commands from the backend root and the npm commands from the console's `apps/vanian-console` directory. The native workflow installs SoftHSM2 and uses cgroup v2 on Ubuntu 24.04. [Workflow at the tested revision](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/blob/b245ca669863df5a6aa73c757d2ba68a0f62bb41/.github/workflows/vanian-integration-i0.yml)
+
+The 10–11 December recheck (IST) added three bundled licences to the source inventory. Its SBOM hash and commands are in the [recheck report](recheck/README.md). The hash and counts below describe the earlier revision.
 
 ## Pins, scope and SBOM
 

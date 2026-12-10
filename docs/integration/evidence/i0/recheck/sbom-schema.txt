@@ -1,0 +1,2 @@
+CycloneDX 1.6 schema errors: 0
+Invalid child type, expected validation errors: 1

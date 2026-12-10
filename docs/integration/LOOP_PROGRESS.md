@@ -8,7 +8,7 @@ Standing constraints inherited from the gateway loop: G0 is BLOCKED on G-D7 (fou
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| I0 Pin and notices | BLOCKED | [Checkout, audit and qualification results](#i0-checkout-and-audit-qualification). The repository security check reports the inherited G-D7 host-probe findings. |
+| I0 Pin and notices | BLOCKED | [Latest licence and checkout qualification](evidence/i0/recheck/README.md). G-D7 remains open on the enabled host probe and its archived render. |
 | I1 vanian-guard skeleton | TODO | |
 | I2 Data Protection | TODO | |
 | I3 Indian-language path and Guardrails | TODO | |
@@ -153,3 +153,18 @@ Ledger: LIVE 14, DEMO 32, NEW 8, BLOCKED 0.
 | I-D4 | Standalone cargo-audit found five RustSec advisories in the console base lockfile. The first dependency update resolved the five and surfaced four yanked packages. The final console lockfile gives zero advisories and zero warnings. |
 
 [Exact commands and retained raw outputs](evidence/i0/QUALIFICATION.md) · [Native and paired qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483) · [Console qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48333492254) · [Backend security scan](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690462) · [Console security scan](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48333492178)
+
+### I0 licence and Git LFS recheck, 10–11 December 2026 (IST)
+
+I0 remains **BLOCKED** on G-D7. I1 remains TODO. The code revisions are `b5b00ec82f72` and `1a7466b143fc` on [backend draft PR #35](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/35). Qualification paired this backend with `971fb77cdcb6` on [console draft PR #36](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/pull/36).
+
+| Defect | Observation and correction |
+| --- | --- |
+| I-D5 | The source inventory omitted Probo's two CC-BY-SA-4.0 data notices and OpenMeter's bundled Benthos MIT notice. The lock and verifier now check their hashes at the upstream pins. The SBOM attributes the three components individually. The retained recheck matched 73 licence records across 70 repositories. |
+| I-D6 | A Git LFS-enabled checkout downloaded a synthetic object before model review and materialized a file from the unpinned default branch. Fresh checkouts skip LFS downloads and check out the pin directly. Reuse checks refuse hydrated LFS files and cached objects without deleting them. The regression passed all seven subtests. |
+
+Rustfmt and Clippy passed. The cgroup run passed 3,470 tests with zero failures and 10 ignored across 310 binaries and 56 doctest targets. Ruff and strict mypy passed. Pytest passed 68 tests and seven subtests. Independent Rust audits of both lockfiles, pip-audit and the production npm audit reported zero vulnerabilities. The paired console passed 24 native and adapter tests and 16 Playwright tests.
+
+The built Worker showed verified rows on seven gateway screens after eight MCP calls. Five calls were blocked and three reached the tool. The remaining seven LIVE screens retain their earlier archive-reader qualification. Screen ledger totals are **14 LIVE / 32 DEMO / 8 NEW / 0 BLOCKED**.
+
+[Commands, outputs and source inventory](evidence/i0/recheck/README.md) · [Native and paired qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48618143616) · [Security check](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48618143581)
