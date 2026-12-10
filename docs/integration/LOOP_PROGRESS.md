@@ -32,6 +32,8 @@ Standing constraints inherited from the gateway loop: G0 is BLOCKED on G-D7 (fou
 
 A screen is LIVE only when an end-to-end Playwright test drives real traffic or real input through the backend to that screen, on the built Worker, with the reader's tenant checks on. The 14 LIVE rows are inherited from the console branch at `3ad67a7`; their evidence is the gateway loop's G9 record and is re-qualified in I18.
 
+The December controls run exercises Demo actions on all 46 existing routes. The 14 LIVE screens also have end-to-end evidence from the signed archive or the gateway reader. [Console controls qualification](evidence/console-controls/README.md)
+
 | Screen | Status | Backing module | Evidence |
 | --- | --- | --- | --- |
 | Home (`home`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
@@ -168,3 +170,9 @@ Rustfmt and Clippy passed. The cgroup run passed 3,470 tests with zero failures 
 The built Worker showed verified rows on seven gateway screens after eight MCP calls. Five calls were blocked and three reached the tool. The remaining seven LIVE screens retain their earlier archive-reader qualification. Screen ledger totals are **14 LIVE / 32 DEMO / 8 NEW / 0 BLOCKED**.
 
 [Commands, outputs and source inventory](evidence/i0/recheck/README.md) · [Native and paired qualification](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48618143616) · [Security check](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48618143581)
+
+### Console controls, 11 December 2026 (IST)
+
+Console revision `856b566c7b233fc72259550ca0a82b7a8d6aded8` addresses I-D7 through I-D11. The fixes cover reader failures and redaction, stale selections and retries, navigation and module controls, keyboard graph inspection, and scoped exports. The built Worker passed 87 Playwright tests, and 30 native and adapter tests passed with zero skips. On two emulated touch viewports, all 16 checks passed. The paired gateway run used backend `af22332e934d6dfd4a2a40bf5c1cc771e81681f3`. Eight MCP calls produced five blocks and three tool calls. Seven gateway screens exercised 35 record controls, and seven archive screens exercised real native records with tenant checks. [Defects, commands and raw evidence](evidence/console-controls/README.md)
+
+I0 remains **BLOCKED** on G-D7. I1 remains TODO. Screen ledger totals are **14 LIVE / 32 DEMO / 8 NEW / 0 BLOCKED**.
