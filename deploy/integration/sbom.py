@@ -51,7 +51,7 @@ def component(pin: pins.Pin) -> dict[str, Any]:
     evidence = pin.licence_path or pin.statement_path
     if evidence is not None:
         props.append({"name": "vanian:licence-evidence", "value": evidence})
-    return {
+    result: dict[str, Any] = {
         "type": COMPONENT_TYPE[pin.use],
         "bom-ref": purl(pin),
         "name": pin.repo,
@@ -61,6 +61,18 @@ def component(pin: pins.Pin) -> dict[str, Any]:
         "externalReferences": [{"type": "vcs", "url": f"https://github.com/{pin.repo}"}],
         "properties": props,
     }
+    if pin.notices:
+        result["components"] = [{
+            "type": notice.component_type,
+            "name": notice.name,
+            "licenses": [licence_entry(notice.spdx)],
+            "externalReferences": [{
+                "type": "license",
+                "url": f"https://github.com/{pin.repo}/blob/{pin.commit}/{notice.path}",
+                "hashes": [{"alg": "SHA-256", "content": notice.sha256}],
+            }],
+        } for notice in pin.notices]
+    return result
 
 
 def build_bom(lock_bytes: bytes) -> dict[str, Any]:

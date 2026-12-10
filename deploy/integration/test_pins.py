@@ -205,6 +205,36 @@ def test_verify_fails_on_wrong_head_missing_file_and_tampered_hash(tmp_path: Pat
     assert verify_pins.main([str(up), "--lock", str(lk)]) == 1
 
 
+def test_scoped_notice_verifies_the_pinned_blob_and_has_its_own_sbom_licence(tmp_path: Path) -> None:
+    cc = ("Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0) license\n"
+          "https://creativecommons.org/licenses/by-sa/4.0/\n")
+    root = tmp_path / "up"
+    checkout = root / "acme__widget"
+    commit = make_repo(checkout, {"LICENSE": MIT, "DATA-LICENSE.md": cc})
+    notice = {"name": "Sample data", "type": "data", "spdx": "CC-BY-SA-4.0",
+              "path": "DATA-LICENSE.md", "sha256": pins.sha256_hex(cc.encode())}
+    row = entry(commit=commit, notices=[notice])
+    (checkout / "DATA-LICENSE.md").write_text("local edit", encoding="utf-8")
+    assert verify_pins.verify_one(pins.parse_pin(row, 0), root, tmp_path) == []
+    source = sbom.build_bom(json.dumps(lock(row)).encode())["components"][0]
+    assert source["licenses"] == [{"license": {"id": "MIT"}}]
+    child, = source["components"]
+    assert child["type"] == "data" and child["licenses"] == [{"license": {"id": "CC-BY-SA-4.0"}}]
+    ref, = child["externalReferences"]
+    assert ref["url"].endswith(f"/{commit}/DATA-LICENSE.md")
+    assert ref["hashes"] == [{"alg": "SHA-256", "content": notice["sha256"]}]
+    for change, message in [({"path": "missing"}, "missing at commit"),
+                            ({"sha256": "0" * 64}, "sha256"),
+                            ({"spdx": "MIT"}, "classifies as CC-BY-SA-4.0")]:
+        bad = pins.parse_pin({**row, "notices": [{**notice, **change}]}, 0)
+        problem, = verify_pins.verify_one(bad, root, tmp_path)
+        assert message in problem
+    with pytest.raises(pins.PinError, match="duplicate"):
+        pins.parse_pin({**row, "notices": [notice, notice]}, 0)
+    with pytest.raises(pins.PinError, match="path"):
+        pins.parse_pin({**row, "notices": [{**notice, "path": "../LICENSE"}]}, 0)
+
+
 def test_verify_missing_checkout_is_a_failure(tmp_path: Path) -> None:
     lk = write_lock(tmp_path, entry())
     assert verify_pins.main([str(tmp_path / "nothing"), "--lock", str(lk)]) == 1
@@ -279,6 +309,23 @@ def test_committed_lock_parses_and_every_pin_is_classified() -> None:
     assert next(p for p in parsed if p.repo == "dfir-iris/iris-web").use == "service"
 
 
+def test_probo_and_openmeter_source_inventory_records_bundled_licences() -> None:
+    source = sbom.build_bom(Path(__file__).with_name("pins.lock").read_bytes())
+    upstreams = {component["name"]: component for component in source["components"]}
+    expected = [
+        ("getprobo/probo", "apps/console/public/data/risks/LICENSE.md", "data", "CC-BY-SA-4.0"),
+        ("getprobo/probo", "pkg/proboctl/seed/common-third-parties/data/LICENSE.md", "data", "CC-BY-SA-4.0"),
+        ("openmeterio/openmeter", "collector/benthos/internal/LICENSE", "library", "MIT"),
+    ]
+    for repo, path, kind, spdx in expected:
+        parent = upstreams[repo]
+        url = f"https://github.com/{repo}/blob/{parent['version']}/{path}"
+        children = {child["externalReferences"][0]["url"]: child for child in parent.get("components", [])}
+        assert url in children
+        assert children[url]["type"] == kind
+        assert children[url]["licenses"] == [{"license": {"id": spdx}}]
+
+
 def test_committed_sbom_matches_the_lock() -> None:
     """The retained CycloneDX inventory is exactly what sbom.py derives from pins.lock."""
     here = Path(__file__).resolve().parent
@@ -295,3 +342,6 @@ def test_every_pin_is_in_third_party_notices() -> None:
     for pin in pins.parse_lock(json.loads((here / "pins.lock").read_text())):
         assert pin.commit in rows, pin.repo
         assert f"[{pin.repo}]" in rows[pin.commit] and pin.spdx in rows[pin.commit], pin.repo
+        for notice in pin.notices:
+            assert f"/blob/{pin.commit}/{notice.path}" in rows[pin.commit], notice
+            assert notice.spdx in rows[pin.commit], notice

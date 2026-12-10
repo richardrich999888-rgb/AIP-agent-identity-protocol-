@@ -785,6 +785,54 @@
     },
     {
       "bom-ref": "pkg:github/getprobo/probo@0c96122365d23ba87297907352e040f494792309",
+      "components": [
+        {
+          "externalReferences": [
+            {
+              "hashes": [
+                {
+                  "alg": "SHA-256",
+                  "content": "7f15173acc368c1965bd872cb0356d8c1f67536c2b6d4ef19561320a224469a6"
+                }
+              ],
+              "type": "license",
+              "url": "https://github.com/getprobo/probo/blob/0c96122365d23ba87297907352e040f494792309/apps/console/public/data/risks/LICENSE.md"
+            }
+          ],
+          "licenses": [
+            {
+              "license": {
+                "id": "CC-BY-SA-4.0"
+              }
+            }
+          ],
+          "name": "Probo Inc. risk catalogue (risks.json)",
+          "type": "data"
+        },
+        {
+          "externalReferences": [
+            {
+              "hashes": [
+                {
+                  "alg": "SHA-256",
+                  "content": "c457442118f38ea3059bf551e5101b2595b02ce1346f86ecf30b457757fc4d8c"
+                }
+              ],
+              "type": "license",
+              "url": "https://github.com/getprobo/probo/blob/0c96122365d23ba87297907352e040f494792309/pkg/proboctl/seed/common-third-parties/data/LICENSE.md"
+            }
+          ],
+          "licenses": [
+            {
+              "license": {
+                "id": "CC-BY-SA-4.0"
+              }
+            }
+          ],
+          "name": "Probo Inc. third-party seed data (data.json and derivatives)",
+          "type": "data"
+        }
+      ],
       "externalReferences": [
         {
           "type": "vcs",
@@ -1601,6 +1649,31 @@
     },
     {
       "bom-ref": "pkg:github/openmeterio/openmeter@159c48007a33ed0b444a5f6d8879f0ce92cf371c",
+      "components": [
+        {
+          "externalReferences": [
+            {
+              "hashes": [
+                {
+                  "alg": "SHA-256",
+                  "content": "3e445ed2753508bc20af37c0444a7e031a91796b7e8d17cb028e87cc238932ae"
+                }
+              ],
+              "type": "license",
+              "url": "https://github.com/openmeterio/openmeter/blob/159c48007a33ed0b444a5f6d8879f0ce92cf371c/collector/benthos/internal/LICENSE"
+            }
+          ],
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "Benthos code in collector/benthos/internal",
+          "type": "library"
+        }
+      ],
       "externalReferences": [
         {
           "type": "vcs",
@@ -2387,11 +2460,11 @@
       "bom-ref": "vanian-integration-upstreams",
       "name": "vanian-integration-upstreams",
       "type": "application",
-      "version": "97829469a446b6f9"
+      "version": "54f153a77b528dd3"
     },
     "timestamp": "2026-12-09T00:00:00Z"
   },
-  "serialNumber": "urn:uuid:a1619137-ac2c-5705-84dc-dcb09b41ace2",
+  "serialNumber": "urn:uuid:27c57a57-28b7-5674-84a1-7ffab640e2d7",
   "specVersion": "1.6",
   "version": 1
 }

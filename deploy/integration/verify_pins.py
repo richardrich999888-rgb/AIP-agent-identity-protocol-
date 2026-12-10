@@ -58,18 +58,26 @@ def verify_one(pin: pins.Pin, root: Path, owner_copies: Path) -> list[str]:
             scoped_checkout.verify(checkout, pin.commit, scoped_checkout.SCOPES[pin.repo])
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             return [f"{pin.repo}: invalid checkout scope: {exc}"]
+    problems: list[str] = []
+    for notice in pin.notices:
+        try:
+            data = git(checkout, "show", f"{pin.commit}:{notice.path}")
+        except RuntimeError as exc:
+            problems.append(f"{pin.repo}: {notice.path} missing at commit: {exc}")
+        else:
+            problems.extend(pins.check_licence_file(pin, data, notice))
     if pin.licence_path is not None:
         try:
             data = git(checkout, "show", f"{pin.commit}:{pin.licence_path}")
         except RuntimeError as exc:
-            return [f"{pin.repo}: {pin.licence_path} missing at commit: {exc}"]
-        return pins.check_licence_file(pin, data)
+            return problems + [f"{pin.repo}: {pin.licence_path} missing at commit: {exc}"]
+        return problems + pins.check_licence_file(pin, data)
     assert pin.statement_path is not None and pin.statement is not None
     try:
         data = git(checkout, "show", f"{pin.commit}:{pin.statement_path}")
     except RuntimeError as exc:
-        return [f"{pin.repo}: {pin.statement_path} missing at commit: {exc}"]
-    problems = pins.check_statement(pin, data)
+        return problems + [f"{pin.repo}: {pin.statement_path} missing at commit: {exc}"]
+    problems.extend(pins.check_statement(pin, data))
     copy = owner_copies / f"{pin.repo.split('/')[1]}.txt"
     if not copy.is_file():
         problems.append(f"{pin.repo}: owner copy {copy} missing")

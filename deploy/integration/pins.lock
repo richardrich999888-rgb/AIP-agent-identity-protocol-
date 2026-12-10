@@ -215,7 +215,23 @@
       "spdx": "MIT",
       "licence_path": "LICENSE",
       "licence_sha256": "5fbcf37a8a4f3aa68972e83bd4e6676ec612ab4d0c2a27903c35071392d2aec7",
-      "notes": "I13 compliance"
+      "notes": "I13 compliance",
+      "notices": [
+        {
+          "name": "Probo Inc. risk catalogue (risks.json)",
+          "type": "data",
+          "spdx": "CC-BY-SA-4.0",
+          "path": "apps/console/public/data/risks/LICENSE.md",
+          "sha256": "7f15173acc368c1965bd872cb0356d8c1f67536c2b6d4ef19561320a224469a6"
+        },
+        {
+          "name": "Probo Inc. third-party seed data (data.json and derivatives)",
+          "type": "data",
+          "spdx": "CC-BY-SA-4.0",
+          "path": "pkg/proboctl/seed/common-third-parties/data/LICENSE.md",
+          "sha256": "c457442118f38ea3059bf551e5101b2595b02ce1346f86ecf30b457757fc4d8c"
+        }
+      ]
     },
     {
       "repo": "GoogleCloudPlatform/activation-model-scanner",
@@ -431,7 +447,16 @@
       "spdx": "Apache-2.0",
       "licence_path": "LICENSE",
       "licence_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "notes": "I9 FinOps and I12 billing usage"
+      "notes": "I9 FinOps and I12 billing usage",
+      "notices": [
+        {
+          "name": "Benthos code in collector/benthos/internal",
+          "type": "library",
+          "spdx": "MIT",
+          "path": "collector/benthos/internal/LICENSE",
+          "sha256": "3e445ed2753508bc20af37c0444a7e031a91796b7e8d17cb028e87cc238932ae"
+        }
+      ]
     },
     {
       "repo": "ory/keto",

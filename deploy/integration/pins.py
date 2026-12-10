@@ -39,6 +39,17 @@ class PinError(ValueError):
 
 
 @dataclass(frozen=True)
+class Notice:
+    """Licence evidence for a separately attributed part of the checkout."""
+
+    name: str
+    component_type: str
+    spdx: str
+    path: str
+    sha256: str
+
+
+@dataclass(frozen=True)
 class Pin:
     """One upstream at one commit, with the licence evidence a verifier checks."""
 
@@ -51,6 +62,7 @@ class Pin:
     statement_path: str | None
     statement: str | None
     notes: str
+    notices: tuple[Notice, ...] = ()
 
     @property
     def checkout_dir(self) -> str:
@@ -70,6 +82,28 @@ def _field(raw: dict[str, Any], key: str, pattern: re.Pattern[str] | None,
     return value
 
 
+def parse_notices(raw: object, where: str) -> tuple[Notice, ...]:
+    if not isinstance(raw, list):
+        raise PinError(f"{where}: notices must be a list")
+    notices: list[Notice] = []
+    paths: set[str] = set()
+    for index, item in enumerate(raw):
+        location = f"{where}.notices[{index}]"
+        if not isinstance(item, dict) or set(item) != {"name", "type", "spdx", "path", "sha256"}:
+            raise PinError(f"{location}: invalid notice fields")
+        name = _field(item, "name", None, location)
+        kind = _field(item, "type", None, location)
+        spdx = _field(item, "spdx", SPDX_ID, location)
+        path = _field(item, "path", REL_PATH, location)
+        digest = _field(item, "sha256", SHA256_HEX, location)
+        assert name is not None and spdx is not None and path is not None and digest is not None
+        if not name.strip() or kind not in ("data", "library") or path in paths:
+            raise PinError(f"{location}: invalid notice name, component type or duplicate path")
+        paths.add(path)
+        notices.append(Notice(name, kind, spdx, path, digest))
+    return tuple(notices)
+
+
 def parse_pin(raw: object, index: int) -> Pin:
     """Validate one pins.lock entry.
 
@@ -81,7 +115,7 @@ def parse_pin(raw: object, index: int) -> Pin:
     if not isinstance(raw, dict):
         raise PinError(f"{where}: not an object")
     known = {"repo", "commit", "spdx", "use", "licence_path", "licence_sha256",
-             "statement_path", "statement", "notes"}
+             "statement_path", "statement", "notes", "notices"}
     extra = set(raw) - known
     if extra:
         raise PinError(f"{where}: unknown fields {sorted(extra)}")
@@ -103,7 +137,8 @@ def parse_pin(raw: object, index: int) -> Pin:
     if has_file == has_stmt:
         raise PinError(f"{where}: exactly one of licence file or licence statement is required")
     assert repo is not None and commit is not None and spdx is not None
-    return Pin(repo, commit, spdx, use, lpath, lsha, spath, stmt, notes)
+    return Pin(repo, commit, spdx, use, lpath, lsha, spath, stmt, notes,
+               parse_notices(raw.get("notices", []), where))
 
 
 def parse_lock(doc: object) -> list[Pin]:
@@ -162,6 +197,9 @@ def classify(text: str) -> str | None:
         return "Elastic-2.0"
     if "mozilla public license version 2.0" in t or "mozilla public license, version 2.0" in t:
         return "MPL-2.0"
+    if ("creative commons attribution-sharealike 4.0 international (cc by-sa 4.0) license" in t
+            and "https://creativecommons.org/licenses/by-sa/4.0/" in t):
+        return "CC-BY-SA-4.0"
     if "apache license" in t and "version 2.0" in t and "terms and conditions for use" in t:
         return "Apache-2.0"
     # The short-form notice the Apache licence's own appendix prescribes,
@@ -187,21 +225,24 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def check_licence_file(pin: Pin, data: bytes) -> list[str]:
+def check_licence_file(pin: Pin, data: bytes, notice: Notice | None = None) -> list[str]:
     """Compare a pin's recorded licence evidence with the file bytes at the commit.
 
     Returns human-readable mismatches; an empty list means the evidence holds.
     A ``LicenseRef-`` pin is held by hash alone; any other id must also be
     what `classify` derives from the text.
     """
+    path = notice.path if notice else pin.licence_path
+    digest = notice.sha256 if notice else pin.licence_sha256
+    spdx = notice.spdx if notice else pin.spdx
     problems: list[str] = []
     actual = sha256_hex(data)
-    if actual != pin.licence_sha256:
-        problems.append(f"{pin.repo}: {pin.licence_path} sha256 {actual} != recorded {pin.licence_sha256}")
-    if not pin.spdx.startswith("LicenseRef-"):
+    if actual != digest:
+        problems.append(f"{pin.repo}: {path} sha256 {actual} != recorded {digest}")
+    if not spdx.startswith("LicenseRef-"):
         derived = classify(data.decode("utf-8", errors="replace"))
-        if derived != pin.spdx:
-            problems.append(f"{pin.repo}: {pin.licence_path} classifies as {derived}, recorded {pin.spdx}")
+        if derived != spdx:
+            problems.append(f"{pin.repo}: {path} classifies as {derived}, recorded {spdx}")
     return problems
 
 

@@ -1,0 +1,23 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_probo_and_openmeter_source_inventory_records_bundled_licences ______
+
+    def test_probo_and_openmeter_source_inventory_records_bundled_licences() -> None:
+        source = sbom.build_bom(Path(__file__).with_name("pins.lock").read_bytes())
+        upstreams = {component["name"]: component for component in source["components"]}
+        expected = [
+            ("getprobo/probo", "apps/console/public/data/risks/LICENSE.md", "data", "CC-BY-SA-4.0"),
+            ("getprobo/probo", "pkg/proboctl/seed/common-third-parties/data/LICENSE.md", "data", "CC-BY-SA-4.0"),
+            ("openmeterio/openmeter", "collector/benthos/internal/LICENSE", "library", "MIT"),
+        ]
+        for repo, path, kind, spdx in expected:
+            parent = upstreams[repo]
+            url = f"https://github.com/{repo}/blob/{parent['version']}/{path}"
+            children = {child["externalReferences"][0]["url"]: child for child in parent.get("components", [])}
+>           assert url in children
+E           AssertionError: assert 'https://github.com/getprobo/probo/blob/0c96122365d23ba87297907352e040f494792309/apps/console/public/data/risks/LICENSE.md' in {}
+
+/tmp/tmp.Z4rZHYG2FI/test_pins.py:324: AssertionError
+=========================== short test summary info ============================
+FAILED ../../../../tmp/tmp.Z4rZHYG2FI/test_pins.py::test_probo_and_openmeter_source_inventory_records_bundled_licences
+1 failed in 0.08s
