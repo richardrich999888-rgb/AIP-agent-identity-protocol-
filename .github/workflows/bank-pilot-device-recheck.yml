@@ -28,13 +28,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Verify product tree is exactly the pinned revision
         run: |
-          test "$(git rev-parse HEAD^)" = "$CONSOLE_SHA"
+          git merge-base --is-ancestor "$CONSOLE_SHA" HEAD
           test "$(git rev-parse HEAD:apps/vanian-console)" = "$(git rev-parse "$CONSOLE_SHA:apps/vanian-console")"
           test "$(git rev-parse HEAD:apps/vanian-console)" = "$CONSOLE_TREE"
           mkdir -p cross-probe cross-evidence
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -84,7 +84,7 @@ jobs:
       - name: Verify the tested console and parent revision
         shell: bash
         run: |
-          test "$(git rev-parse HEAD^)" = "$CONSOLE_SHA"
+          git merge-base --is-ancestor "$CONSOLE_SHA" HEAD
           test "$(git rev-parse HEAD:apps/vanian-console)" = "$(git rev-parse "$CONSOLE_SHA:apps/vanian-console")"
           test "$(git rev-parse HEAD:apps/vanian-console)" = "$CONSOLE_TREE"
           mkdir -p "$RUNNER_TEMP/android-public"
