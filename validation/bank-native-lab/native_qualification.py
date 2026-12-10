@@ -86,15 +86,19 @@ try:
         wait_for(lambda:batches.exists() and batches.stat().st_size,16,"no attested batches from the installed systemd probe")
         pid=int(read_status("MainPID"));proc=Path('/proc')/str(pid)
         proof['probe_uid']=proc.stat().st_uid
-        projected=proc/"root/sys/kernel/tracing"
-        files=sorted(str(f.relative_to(projected)) for f in projected.rglob("*") if f.is_file())
-        proof['service_tracefs_file_count']=len(files)
-        proof['service_tracefs_names']=files[:16]
-        assert files and len(files)==12 and all(Path(f).name in {"id","format"} for f in files), "unexpected projected files"
-        assert not (projected/'tracing_on').exists(), "service can see the runtime trace control"
-        assert all((projected/f).stat().st_uid==0 and (projected/f).stat().st_mode & 0o022==0 for f in files), "metadata not root owned and protected"
-        proof['metadata_root_owned_readonly']=True
-        proof['service_has_kernel_trace_control']=False
+        cpath="/run/credentials/aip-probe.service"
+        projected=proc/("root"+cpath)
+        files=sorted(f.name for f in projected.iterdir() if f.is_file())
+        proof['service_trace_metadata_count']=len(files)
+        proof['service_trace_metadata_names']=files
+        expected_cred={"tracepoint-"+event+"."+field for event in ["sched-sched_process_fork","sched-sched_process_exec","cgroup-cgroup_mkdir","cgroup-cgroup_rmdir","cgroup-cgroup_attach_task","sock-inet_sock_set_state"] for field in ("id","format")}
+        assert set(files)==expected_cred, "unexpected projected files"
+        entries=[l.split() for l in (proc/"mountinfo").read_text().splitlines()]
+        proof['credential_mount_readonly']=any(l[4]==cpath and "ro" in l[5].split(",") for l in entries)
+        assert proof['credential_mount_readonly'], "service metadata credentials unexpectedly writable"
+        for f in files:
+            if f.endswith(".id"): assert (projected/f).read_text().strip().isdigit()
+        proof['kernel_controls_in_credentials']=False
         proof['collector_key_inaccessible_to_probe_user']=subprocess.run(['runuser','-u','aip-probe','--','test','-r',str(work/'collector.key.wrapped')]).returncode==1
         status=(proc/"status").read_text().splitlines()
         proof['effective_capabilities']=next(l for l in status if l.startswith("CapEff:")).split()[1]
