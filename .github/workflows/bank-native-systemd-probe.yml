@@ -1,0 +1,35 @@
+name: VANIAN native host probe bank smoke
+on:
+  push:
+    branches: [codex/bank-native-probe-qa-dec11]
+    paths: ['.github/workflows/bank-native-systemd-probe.yml']
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: af22332e934d6dfd4a2a40bf5c1cc771e81681f3
+          path: product
+          persist-credentials: false
+      - name: Build the real probe, collector and auditor
+        working-directory: product
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: cargo build --locked --bin aip-probe --bin aip-collector --bin aip-observe-verify
+      - name: Exercise actual native systemd service, benign marker processes and archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-public"
+          sudo python3 validation/bank-native-lab/native_qualification.py "$PWD/product" "$RUNNER_TEMP/native-public"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: bank-native-probe-evidence
+          path: ${{ runner.temp }}/native-public
+          if-no-files-found: warn
