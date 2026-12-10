@@ -1,0 +1,58 @@
+name: Verify VANIAN bank-pilot console recovery
+on:
+  push:
+    branches: [codex/bank-pilot-console-qualification-1211]
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: apps/vanian-console
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm the tested application revision
+        run: |
+          revision=3d85ba95cd48a7c2bcf0d87573b614d713f7415e
+          test "$(git rev-parse HEAD^1)" = "$revision"
+          test -z "$(git diff --name-only "$revision" HEAD -- .)"
+          echo "VANIAN_CONSOLE_REVISION=$revision" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/vanian-console/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build
+      - name: Prepare adverse-test drivers and evidence directory
+        run: |
+          cp ../../validation/console-pilot-browser/*.ts tests/
+          mkdir -p "$RUNNER_TEMP/matrix"
+      - name: Check the 46 screens in two viewport sizes
+        run: node --import tsx tests/pilot-baseline.ts '${{ matrix.engine }}' "$RUNNER_TEMP/matrix"
+      - name: Check all 14 live screens through a reader outage
+        if: ${{ !cancelled() }}
+        run: node --import tsx tests/pilot-recovery.ts '${{ matrix.engine }}' "$RUNNER_TEMP/matrix"
+      - name: Check open drawers during an outage
+        if: ${{ !cancelled() && matrix.engine == 'chromium' }}
+        run: node --import tsx tests/pilot-drawers.ts chromium "$RUNNER_TEMP/matrix"
+      - name: Check the real archive EventSource
+        if: ${{ !cancelled() && matrix.engine == 'chromium' }}
+        run: node --import tsx tests/pilot-follow.ts "$RUNNER_TEMP/matrix"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: console-pilot-${{ matrix.engine }}
+          path: ${{ runner.temp }}/matrix
+          retention-days: 30
+          if-no-files-found: error
