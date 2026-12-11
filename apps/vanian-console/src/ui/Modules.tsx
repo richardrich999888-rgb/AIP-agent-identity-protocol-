@@ -915,6 +915,31 @@ function Evidence() {
 // HTTP adapter" section of apps/vanian-console/bridge/IMPLEMENTATION.md.
 const runbookRoot = "/runbooks/971fb77cdcb66abbef397c173d182b7117fa335f/";
 
+export function SetupGuides() {
+  return (
+    <>
+      <a
+        className="btn small"
+        href={runbookRoot + "connector-setup.txt"}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <I n="key" />
+        Connector setup guide
+      </a>
+      <a
+        className="btn small"
+        href={runbookRoot + "sensor-installation.txt"}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <I n="radio" />
+        Sensor installation guide
+      </a>
+    </>
+  );
+}
+
 function SourceOnboarding() {
   const d = useDesk();
   const scope = d.data!.meta;
@@ -986,24 +1011,7 @@ function SourceOnboarding() {
   return (
     <Card title="Source onboarding">
       <div className="setup-steps">
-        <a
-          className="btn small"
-          href={runbookRoot + "connector-setup.txt"}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <I n="key" />
-          Connector setup guide
-        </a>
-        <a
-          className="btn small"
-          href={runbookRoot + "sensor-installation.txt"}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <I n="radio" />
-          Sensor installation guide
-        </a>
+        <SetupGuides />
         <button disabled={busy} onClick={() => void captureBaseline()}>
           <I n="download" />
           {busy ? "Capturing baseline…" : "Download baseline"}

@@ -1014,7 +1014,7 @@ function Workspace({ initial }: { initial: string }) {
                 </div>
                 <div className="global-filters">
                   <Select
-                    value={search.get("days") || "7"}
+                    value={search.get("days") || String(data?.meta.days ?? 7)}
                     onChange={(v) => set({ days: v, page: null, trace: null })}
                     options={[
                       ["1", "Last 24 hours"],

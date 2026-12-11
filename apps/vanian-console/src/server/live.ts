@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { byApi, canRead } from "../navigation";
+import { byApi, canRead, gatewayFilters } from "../navigation";
+import { gatewayReports, validReport } from "./gateway-reports";
 import { fail, HttpFault } from "./access";
 import type { Role, Bundle } from "../types";
 const cells = z.record(z.string(), z.union([z.string(), z.number().finite(), z.boolean()]));
@@ -156,6 +157,7 @@ export async function live(
   env: Cloudflare.Env,
 ) {
   const gatewayResources: Record<string, string> = {
+    ...gatewayReports,
     identity: "decisions",
     evidence: "receipts",
     "discovery/mcp": params.get("view") === "tools" ? "tools" : "servers",
@@ -246,10 +248,12 @@ export async function live(
         "day",
         "recordKind",
         "agent",
-        ...def.filters,
+        ...(useGateway ? [...gatewayFilters, ...def.filters] : def.filters),
       ].includes(k)
     )
       upstream.searchParams.set(k, v);
+  if (useGateway && (upstream.pathname + upstream.search).length > 4096)
+    fail(400, "INVALID_QUERY", "The gateway query exceeds its size limit.");
   let res: Response;
   try {
     res = await fetch(upstream, {
@@ -289,7 +293,12 @@ export async function live(
   if (res!.status === 206 || res!.headers.has("Content-Range"))
     fail(503, "SOURCE_INTERRUPTED", "The telemetry service returned a partial response.");
   const parsed = listing.safeParse(await readListing(res!));
-  if (!parsed.success || parsed.data.meta.role !== m.role)
+  if (
+    !parsed.success ||
+    parsed.data.meta.role !== m.role ||
+    (Object.hasOwn(gatewayReports, api) &&
+      (!useGateway || !validReport(gatewayResources[api], parsed.data, upstream.searchParams)))
+  )
     fail(
       503,
       "INVALID_CONTRACT",

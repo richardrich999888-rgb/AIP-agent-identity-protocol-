@@ -5,13 +5,14 @@ import { testSite } from "../support/site.mjs";
 const subject = "fixture-operator";
 const tenant = "fixture-tenant";
 
-async function recordFixture() {
+async function recordFixture(agentId?: string) {
   let online = true;
   let supplySelected = true;
+  const reads: URL[] = [];
   const source = "VANIAN Gateway";
   const at = "2026-12-01T12:00:00.000Z";
   const row = {
-    id: "signed-record-1",
+    id: agentId ?? "signed-record-1",
     name: "Synthetic proof",
     at,
     source,
@@ -20,6 +21,7 @@ async function recordFixture() {
     fields: {
       digest: "a".repeat(64),
       internalAnnotation: "private fixture annotation",
+      ...(agentId ? { agent: agentId } : {}),
     },
   };
   const instance = await testSite({
@@ -40,6 +42,7 @@ async function recordFixture() {
       )
         return new Response(null, { status: 503 });
       const url = new URL(request.url);
+      reads.push(url);
       const body = {
         meta: {
           mode: "live",
@@ -66,6 +69,7 @@ async function recordFixture() {
   });
   return {
     ...instance,
+    reads,
     online(value: boolean) {
       online = value;
     },
@@ -74,6 +78,51 @@ async function recordFixture() {
     },
   };
 }
+
+test("live agent drill-down preserves the exact identifier, group and window", async ({
+  page,
+}) => {
+  const agent = "ALT-Review + α&group=Finance&mode=demo#c";
+  const fixture = await recordFixture(agent);
+  try {
+    await page.setExtraHTTPHeaders({ "oai-authenticated-user-id": subject });
+    await page.goto(
+      fixture.url + "/ai-agents?mode=live&group=Engineering&days=1&q=proof",
+    );
+    await page.locator("tbody tr").first().click();
+    const drawer = page.getByRole("dialog");
+    const related = drawer.getByRole("button", {
+      name: "View agent decisions",
+    });
+    await expect(related).toBeVisible();
+    await expect(
+      drawer.getByRole("button", { name: "Case notes" }),
+    ).toHaveCount(0);
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => new URL(r.url()).pathname === "/api/identity",
+      ),
+      related.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    await expect(drawer).toHaveCount(0);
+    const destination = new URL(page.url());
+    expect(destination.pathname).toBe("/identity-authorization");
+    expect(destination.searchParams.get("mode")).toBe("live");
+    const upstream = fixture.reads.at(-1)!;
+    expect(upstream.pathname).toBe("/v1/gateway/decisions");
+    for (const url of [destination, upstream]) {
+      expect(url.searchParams.getAll("agent")).toEqual([agent]);
+      expect(url.searchParams.getAll("group")).toEqual(["Engineering"]);
+      expect(url.searchParams.getAll("days")).toEqual(["1"]);
+      expect(url.searchParams.has("q")).toBe(false);
+      expect(url.searchParams.has("id")).toBe(false);
+    }
+  } finally {
+    await page.goto("about:blank");
+    await fixture.mf.dispose();
+  }
+});
 
 test("record export rechecks the reader and retry restores only an authorized selection", async ({
   page,

@@ -8,6 +8,7 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import { useDesk, request } from "./context";
+import { gatewayFilters } from "../navigation";
 import {
   type Bundle,
   type Column,
@@ -93,7 +94,7 @@ function Cell({ k, row }: { k: string; row: Entry }) {
         ? k === "cost"
           ? "$" + v.toFixed(4)
           : fmt(v)
-        : String(v || "—")}
+        : String(v === "" ? "—" : v)}
     </span>
   );
 }
@@ -313,9 +314,10 @@ export function Table({
     getCoreRowModel: getCoreRowModel(),
     getRowId: (r) => r.id,
   });
+  const gateway = d.mode === "live" && b.meta.source === "VANIAN Gateway";
   const keys = [
     ...new Set([
-      ...d.page.filters,
+      ...(gateway ? gatewayFilters : d.page.filters),
       ...Object.keys(b.facets ?? {}).filter((key) => d.params.has(key)),
     ]),
   ].filter(

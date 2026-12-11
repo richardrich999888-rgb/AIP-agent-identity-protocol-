@@ -21,7 +21,7 @@ function read(api, options = {}) {
     method: options.method || "GET",
     headers: { "oai-authenticated-user-id": options.subject ?? subject },
   });
-  return live(req, api, new URLSearchParams(), { ...env, ...options.env });
+  return live(req, api, new URLSearchParams(options.query), { ...env, ...options.env });
 }
 
 function fault(status, code) {
@@ -40,7 +40,7 @@ function fixture(fields = {}) {
   };
 }
 
-test("all 32 demo-only screens preserve the authenticated archive reader's unsupported-view status", async (t) => {
+test("all 32 views outside the original reader set preserve the archive-only unsupported status", async (t) => {
   const reader = createReader({ sourceClassification: "customer-runtime", tenant,
     group: "Finance", members: { [subject]: "Administrator" } }, token);
   const upstream = t.mock.method(globalThis, "fetch", (url, init) => reader(new Request(url, init)));
@@ -131,4 +131,74 @@ test("live rows, detail, references, sensors and filter options withhold raw too
   assert.deepEqual(result.summaries, { activity: [{ name: "Observed", value: 1 }] });
   upstream.mock.mockImplementation(() => Response.json(fixture({ arguments: { detail: canary } }), { headers }));
   await assert.rejects(read("runtime"), fault(503, "INVALID_CONTRACT"));
+});
+
+const gateway = {
+  VANIAN_GATEWAY_ORIGIN: "https://gateway.invalid",
+  VANIAN_GATEWAY_TOKEN: "fixture-gateway-credential",
+};
+
+test("the six gateway views use the enrolled reader, preserve exact filters and deny writes", async (t) => {
+  const routes = {
+    analytics: "analytics",
+    "analytics/risk-analysis": "risk-analysis",
+    "analytics/ai-adoption": "ai-adoption",
+    audit: "audit-trails",
+    integrations: "integrations",
+    settings: "settings",
+  };
+  const query = { days: "14", group: "Finance", day: "2026-12-10", agent: "a+b",
+    reason: "POLICY_DENIED", server: "all", tool: "query", decisionId: "d".repeat(32),
+    phase: "reply", policy: "b".repeat(64), decision: "allow" };
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    requests.push(new Request(url, init));
+    return new Response(null, { status: 503 });
+  });
+  for (const [api, resource] of Object.entries(routes)) {
+    await assert.rejects(read(api, { env: gateway, query }), fault(503, "SOURCE_UNAVAILABLE"));
+    const req = requests.at(-1);
+    const url = new URL(req.url);
+    assert.equal(url.origin + url.pathname, "https://gateway.invalid/v1/gateway/" + resource);
+    assert.deepEqual(Object.fromEntries(url.searchParams), query);
+    assert.equal(req.headers.get("X-Vanian-Subject"), subject);
+    assert.equal(req.headers.get("X-Vanian-Role"), "Administrator");
+    assert.equal(req.headers.get("X-Vanian-Tenant"), tenant);
+    assert.equal(req.headers.get("Authorization"), "Bearer " + gateway.VANIAN_GATEWAY_TOKEN);
+    await assert.rejects(read(api, { env: gateway, method: "POST" }), fault(409, "CAPABILITY_UNAVAILABLE"));
+    await assert.rejects(read(api, { env: gateway, subject: "unknown" }), fault(403, "ACCESS_DENIED"));
+  }
+  assert.equal(requests.length, 6);
+});
+
+test("scoped gateway analytics reject partial, unrelated or contradictory results before display", async (t) => {
+  const source = "VANIAN Gateway";
+  const id = "a".repeat(32);
+  const event = { id, at: now, group: "Finance", source, name: "test / inspect", state: "block",
+    fields: { decisionId: id, decision: "block", server: "test", tool: "inspect", agent: "",
+      authorization: "", policy: "", reason: "POLICY_DENIED" } };
+  const listing = {
+    meta: { ...fixture().meta, source, group: "Finance", start: "2026-12-09T00:00:00.000Z" },
+    total: 1, page: 1, pageSize: 25, rows: [event], groups: ["Finance"],
+    stats: { allowed: 0, blocked: 1 }, summaries: { byDay: [{ name: "2026-12-10", value: 1 }] },
+  };
+  const invalid = [
+    { stats: undefined }, { stats: { allowed: -1, blocked: 2 } }, { stats: { allowed: 1, blocked: 1 } },
+    { stats: { allowed: 1, blocked: 0 } }, { summaries: {} },
+    { summaries: { byDay: [{ name: "2026-12-08", value: 1 }] } },
+    { facets: { payload: ["PRIVATE_FIXTURE"] } }, { rows: [] }, { rows: [{ ...event, group: "Other" }] },
+    { rows: [{ ...event, fields: { ...event.fields, decisionId: "bad" } }] },
+    { rows: [{ ...event, fields: { ...event.fields, reason: "OTHER" } }] },
+    { meta: { ...listing.meta, source: "Wrong reader" } },
+    { meta: { ...listing.meta, days: 30 } }, { selected: event },
+  ];
+  let body = listing;
+  t.mock.method(globalThis, "fetch", () => Response.json(body, { headers }));
+  const options = { env: gateway, query: { group: "Finance", days: "1", reason: "POLICY_DENIED" } };
+  for (const change of invalid) {
+    body = { ...listing, ...change };
+    await assert.rejects(read("analytics", options), fault(503, "INVALID_CONTRACT"));
+  }
+  body = listing;
+  assert.deepEqual((await read("analytics", options)).rows, [event]);
 });

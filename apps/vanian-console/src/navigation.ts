@@ -141,6 +141,10 @@ export const pages = sections.flatMap((section) =>
 );
 export const bySlug = Object.fromEntries(pages.map((p) => [p.slug, p]));
 export const byApi = Object.fromEntries(pages.map((p) => [p.api, p]));
+// The gateway compares these values exactly. A free-text search can match other records.
+export const gatewayFilters = [
+  "day", "decisionId", "decision", "phase", "reason", "agent", "server", "tool", "policy",
+];
 export function canRead(p: PageDef, role: Role) {
   return (
     p.section !== "Administration" ||

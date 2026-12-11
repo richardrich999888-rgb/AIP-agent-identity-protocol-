@@ -26,6 +26,12 @@ const gatewayScreens = [
   "policies",
   "identity-authorization",
   "evidence-audit",
+  "analytics",
+  "risk-analysis",
+  "ai-adoption",
+  "audit-trails",
+  "integrations",
+  "settings",
 ];
 const connectedScreens = new Set([...archiveScreens, ...gatewayScreens]);
 

@@ -20,6 +20,58 @@ import { Topology } from "./visual/Topology";
 import { EvidenceSeal } from "./visual/EvidenceSeal";
 import { AlertContext } from "./AlertContext";
 import { PolicyEditor } from "./Policy";
+
+function gatewayLinks(row: Entry, slug: string, tools: boolean) {
+  const { decisionId, phase, agent, digest, server } = row.fields;
+  const links: [string, string][] = [];
+  // Decision IDs are 16 bytes. Receipt IDs add a phase to the same key.
+  if (
+    typeof decisionId === "string" &&
+    /^[0-9a-f]{32}$/.test(decisionId) &&
+    (row.id === decisionId ||
+      ((phase === "request" || phase === "reply") &&
+        row.id === decisionId + "/" + phase))
+  ) {
+    if (slug !== "identity-authorization")
+      links.push([
+        "Open decision",
+        "identity-authorization?decisionId=" + decisionId,
+      ]);
+    if (slug !== "audit-trails")
+      links.push(["View audit trail", "audit-trails?decisionId=" + decisionId]);
+  }
+  if (
+    (slug === "ai-agents" || slug === "agent-inventory") &&
+    agent === row.id &&
+    agent
+  ) {
+    links.push([
+      "View agent decisions",
+      "identity-authorization?" + new URLSearchParams({ agent }),
+    ]);
+  }
+  if (
+    (slug === "policies" || slug === "settings") &&
+    typeof digest === "string" &&
+    /^[0-9a-f]{64}$/.test(digest)
+  ) {
+    links.push([
+      "View policy decisions",
+      "identity-authorization?policy=" + digest,
+    ]);
+  }
+  if (slug === "mcp-servers" && tools) {
+    if (typeof server === "string" && server && row.name) {
+      const filters = new URLSearchParams({ server, tool: row.name });
+      links.push(["View tool decisions", "identity-authorization?" + filters]);
+    }
+  } else if ((slug === "mcp-servers" || slug === "integrations") && row.id) {
+    const filters = new URLSearchParams({ view: "tools", server: row.id });
+    links.push(["View server tools", "mcp-servers?" + filters]);
+  }
+  return links;
+}
+
 export default function Detail({
   row,
   slug,
@@ -77,14 +129,15 @@ export default function Detail({
     [error, E] = useState(""),
     [tab, T] = useState("Overview"),
     [policyEdit, PE] = useState<Entry | null>(null);
-  const isAlert = r.id.startsWith("ALT-"),
-    isApp = r.id.startsWith("APP-"),
-    isAgent = r.id.startsWith("AGT-"),
+  const demo = d.mode === "demo";
+  const isAlert = demo && r.id.startsWith("ALT-"),
+    isApp = demo && r.id.startsWith("APP-"),
+    isAgent = demo && r.id.startsWith("AGT-"),
     isGuard = r.fields.policyId,
-    isEvidence = r.id.startsWith("B-"),
-    isConv = r.id.startsWith("CNV-"),
-    isExec = r.id.startsWith("EV-"),
-    isTest = r.id.startsWith("TEST-");
+    isEvidence = demo && r.id.startsWith("B-"),
+    isConv = demo && r.id.startsWith("CNV-"),
+    isExec = demo && r.id.startsWith("EV-"),
+    isTest = demo && r.id.startsWith("TEST-");
   const batch = r.fields.batch || (isEvidence ? r.id : "");
   const canEdit = d.mode === "demo" && d.role === "Administrator",
     canCase = d.mode === "demo" && d.role !== "Auditor";
@@ -239,6 +292,13 @@ export default function Detail({
       </Layer>
     );
   }
+  const gateway =
+    d.mode === "live" &&
+    query.data?.meta.source === "VANIAN Gateway" &&
+    r.source === "VANIAN Gateway";
+  const links = gateway
+    ? gatewayLinks(r, slug, d.params.get("view") === "tools")
+    : [];
   return (
     <Layer
       drawer
@@ -267,6 +327,24 @@ export default function Detail({
             {r.id} · {stamp(r.at, true)}
           </p>
         </div>
+        {links.length > 0 && (
+          <div
+            className="btn-group"
+            role="group"
+            aria-label="Related gateway records"
+          >
+            {links.map(([label, href]) => (
+              <button
+                key={label}
+                className="btn small"
+                onClick={() => d.go(href)}
+              >
+                {label}
+                <I n="right" size={14} />
+              </button>
+            ))}
+          </div>
+        )}
         {query.isError && (
           <p role="alert" className="error-msg">
             {query.error.message}
@@ -469,7 +547,14 @@ export default function Detail({
                 ["Source", r.source],
                 [
                   "Evidence reference",
-                  String(batch || r.fields.coverage || "No linked batch"),
+                  gateway
+                    ? String(
+                        r.fields.digest ||
+                          r.fields.decisionId ||
+                          r.fields.fingerprint ||
+                          r.id,
+                      )
+                    : String(batch || r.fields.coverage || "No linked batch"),
                 ],
                 ["Observed at", stamp(r.at, true)],
                 ["Processing", query.data?.meta.status ?? "Loading"],
