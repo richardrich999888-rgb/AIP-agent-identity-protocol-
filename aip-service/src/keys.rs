@@ -60,7 +60,7 @@ use aip_crypto::custody::{
 };
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use rand::rngs::OsRng;
+use getrandom::{rand_core::UnwrapErr, SysRng};
 use sha2::{Digest, Sha256};
 use std::{fmt, fs, path::Path};
 
@@ -182,7 +182,7 @@ impl ServiceKey {
     /// this process's memory with no file behind it. `is_production()` is
     /// false, which is why the startup path does not use it.
     pub fn generate() -> Self {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut UnwrapErr(SysRng));
         Self::from_seed(*signing_key.as_bytes(), Backend::DevelopmentInMemory)
     }
 
@@ -271,7 +271,7 @@ impl ServiceKey {
         let path = Path::new(key_path);
 
         if !path.exists() {
-            let signing_key = SigningKey::generate(&mut OsRng);
+            let signing_key = SigningKey::generate(&mut UnwrapErr(SysRng));
             let seed = *signing_key.as_bytes();
             aip_crypto::custody::create_owner_only(path, B64.encode(seed).as_bytes())?;
             let key = Self::from_seed(seed, Backend::PlaintextFile);

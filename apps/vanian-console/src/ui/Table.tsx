@@ -1,6 +1,6 @@
 "use client";
 import "./records.css";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -8,7 +8,13 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import { useDesk, request } from "./context";
-import { type Bundle, type Column, type Entry } from "../types";
+import { gatewayFilters } from "../navigation";
+import {
+  type Bundle,
+  type Column,
+  type Entry,
+  type Provenance,
+} from "../types";
 import { field, pretty } from "../product";
 import {
   Badge,
@@ -88,18 +94,138 @@ function Cell({ k, row }: { k: string; row: Entry }) {
         ? k === "cost"
           ? "$" + v.toFixed(4)
           : fmt(v)
-        : String(v || "—")}
+        : String(v === "" ? "—" : v)}
     </span>
   );
 }
+function selectionKey(meta: Provenance) {
+  let from = meta.start;
+  let to = meta.end;
+  // The gateway uses a rolling duration. Archive windows start at UTC midnight
+  // and end at the time of each read. Fixed windows must match both bounds.
+  if (
+    meta.source === "VANIAN Gateway" &&
+    to === meta.processedAt &&
+    Date.parse(to) - Date.parse(from) === meta.days * 86400000
+  ) {
+    from = "rolling";
+    to = "now";
+  } else if (
+    ["Sniffer Dog signed observer archive", "AIP signed run archive"].includes(
+      meta.source,
+    )
+  ) {
+    const midnight = new Date(meta.end);
+    midnight.setUTCHours(0, 0, 0, 0);
+    midnight.setUTCDate(midnight.getUTCDate() - meta.days + 1);
+    if (midnight.toISOString() === from) to = "now";
+  }
+  return JSON.stringify([
+    meta.mode,
+    meta.source,
+    meta.role,
+    meta.group,
+    meta.days,
+    from,
+    to,
+  ]);
+}
+
+export function useExportSignal() {
+  const { page, params, mode, role, data } = useDesk();
+  const query = params.toString();
+  const scope = data && selectionKey(data.meta);
+  const snapshot = data?.meta.asOf;
+  const active = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    return () => active.current?.abort();
+  }, [page.slug, query, mode, role, scope, snapshot]);
+  return () => {
+    active.current?.abort();
+    active.current = new AbortController();
+    return active.current.signal;
+  };
+}
+
+export async function* recordPages(
+  api: string,
+  mode: "demo" | "live",
+  query: URLSearchParams,
+  signal?: AbortSignal,
+  selection?: Provenance,
+): AsyncGenerator<Bundle> {
+  const seen = new Set<string>();
+  let first: Bundle | undefined;
+  let earliest = Infinity,
+    latest = -Infinity;
+  let windowStart = -Infinity,
+    windowEnd = Infinity;
+  for (let page = 1; ; page++) {
+    signal?.throwIfAborted();
+    const p = new URLSearchParams(query);
+    p.set("page", String(page));
+    p.set("size", "100");
+    const b = await request<Bundle>(api, mode, p, undefined, signal);
+    signal?.throwIfAborted();
+    first ??= b;
+    if (
+      b.meta.mode !== mode ||
+      b.page !== page ||
+      b.total !== first.total ||
+      b.pageSize !== first.pageSize ||
+      !Number.isSafeInteger(b.pageSize) ||
+      b.pageSize < 1 ||
+      b.rows.length !== Math.min(b.pageSize, b.total - seen.size)
+    ) {
+      throw new Error(
+        "The record list changed or is incomplete. Refresh and export again.",
+      );
+    }
+    if (mode === "live") {
+      const scope = selectionKey(b.meta);
+      windowStart = Math.max(windowStart, Date.parse(b.meta.start));
+      windowEnd = Math.min(windowEnd, Date.parse(b.meta.end));
+      for (const row of b.rows) {
+        const at = Date.parse(row.at);
+        earliest = Math.min(earliest, at);
+        latest = Math.max(latest, at);
+      }
+      if (
+        (selection && scope !== selectionKey(selection)) ||
+        scope !== selectionKey(first.meta) ||
+        b.meta.asOf !== first.meta.asOf ||
+        b.meta.status !== first.meta.status ||
+        windowStart > windowEnd ||
+        earliest < windowStart ||
+        latest > windowEnd
+      ) {
+        throw new Error(
+          "The live source or selection changed. Refresh and export again.",
+        );
+      }
+    }
+    for (const row of b.rows) {
+      if (seen.has(row.id)) {
+        throw new Error(
+          "The source returned duplicate records. Refresh and export again.",
+        );
+      }
+      seen.add(row.id);
+    }
+    yield b;
+    if (seen.size === b.total) return;
+  }
+}
+
 export async function exportRows(
   api: string,
   mode: "demo" | "live",
   query: URLSearchParams,
   columns: Column[],
   file: string,
+  signal?: AbortSignal,
+  selection?: Provenance,
 ) {
-  let page = 1;
   const lines: (string | number | boolean)[][] = [
     [
       "Mode",
@@ -110,13 +236,7 @@ export async function exportRows(
       ...columns.map((c) => c[1]),
     ],
   ];
-  let total = 0;
-  do {
-    const p = new URLSearchParams(query);
-    p.set("page", String(page));
-    p.set("size", "100");
-    const b = await request<Bundle>(api, mode, p);
-    total = b.total;
+  for await (const b of recordPages(api, mode, query, signal, selection)) {
     lines.push(
       ...b.rows.map((r) => [
         b.meta.mode,
@@ -127,9 +247,8 @@ export async function exportRows(
         ...columns.map(([k]) => field(r, k)),
       ]),
     );
-    if (!b.rows.length) break;
-    page++;
-  } while ((page - 1) * 100 < total);
+  }
+  signal?.throwIfAborted();
   saveFile(
     "vanian-" + mode + "-" + file + ".csv",
     csv(lines),
@@ -151,9 +270,10 @@ export function Table({
 }) {
   const d = useDesk(),
     b = d.data!;
-  const [filters, F] = useState(false),
+  const [showFilters, toggleFilters] = useState<boolean | null>(null),
     [search, S] = useState(d.params.get("q") ?? ""),
     [busy, B] = useState(false);
+  const startExport = useExportSignal();
   const [density, setDensity] = useState<"standard" | "compact">("standard");
   useEffect(() => {
     try {
@@ -194,10 +314,26 @@ export function Table({
     getCoreRowModel: getCoreRowModel(),
     getRowId: (r) => r.id,
   });
-  const keys = d.page.filters.filter(
-    (k) => k !== "group" && (b.facets?.[k]?.length || d.params.has(k)),
+  const gateway = d.mode === "live" && b.meta.source === "VANIAN Gateway";
+  const keys = [
+    ...new Set([
+      ...(gateway ? gatewayFilters : d.page.filters),
+      ...Object.keys(b.facets ?? {}).filter((key) => d.params.has(key)),
+    ]),
+  ].filter(
+    (key) => key !== "group" && (b.facets?.[key]?.length || d.params.has(key)),
   );
-  const actual = keys.filter((k) => d.params.has(k)).length;
+  const active = keys.filter((key) => d.params.has(key));
+  const filters = showFilters ?? active.length > 0;
+  const canClear = active.length > 0 || !!q;
+  function clearFilters() {
+    S("");
+    d.set({
+      ...Object.fromEntries(active.map((key) => [key, null])),
+      q: null,
+      page: null,
+    });
+  }
   return (
     <section
       className="table-shell card"
@@ -214,6 +350,7 @@ export function Table({
             className="btn small"
             disabled={busy}
             onClick={async () => {
+              const signal = startExport();
               B(true);
               try {
                 await exportRows(
@@ -222,9 +359,11 @@ export function Table({
                   d.params,
                   pairs,
                   d.page.slug,
+                  signal,
+                  b.meta,
                 );
               } catch (e) {
-                d.toast((e as Error).message);
+                if (!signal.aborted) d.toast((e as Error).message);
               } finally {
                 B(false);
               }
@@ -248,12 +387,14 @@ export function Table({
           </label>
           {keys.length > 0 && (
             <button
-              className={"btn small " + (actual || filters ? "selected" : "")}
-              onClick={() => F(!filters)}
+              className={
+                "btn small " + (active.length || filters ? "selected" : "")
+              }
+              onClick={() => toggleFilters(!filters)}
               aria-expanded={filters}
             >
               <I n="filter" size={14} />
-              Filters {actual || ""}
+              Filters {active.length || ""}
             </button>
           )}
           <div className="table-density">
@@ -267,19 +408,14 @@ export function Table({
               ]}
             />
           </div>
-          {actual > 0 && (
-            <button
-              className="text-btn"
-              onClick={() =>
-                d.set(Object.fromEntries(keys.map((k) => [k, null])))
-              }
-            >
+          {canClear && (
+            <button className="text-btn" onClick={clearFilters}>
               Clear
             </button>
           )}
         </div>
       )}
-      {(filters || actual > 0) && (
+      {filters && (
         <div className="filter-strip">
           {keys.map((k) => (
             <Select
@@ -289,7 +425,10 @@ export function Table({
               onChange={(v) => d.set({ [k]: v || null, page: null })}
               options={[
                 ["", "All " + pretty(k).toLowerCase()],
-                ...(b.facets?.[k] ?? []),
+                ...new Set([
+                  ...(d.params.get(k) ? [d.params.get(k)!] : []),
+                  ...(b.facets?.[k] ?? []),
+                ]),
               ]}
             />
           ))}
@@ -377,9 +516,8 @@ export function Table({
         </div>
       ) : (
         <Empty
-          action={() => {
-            d.go(d.page.slug);
-          }}
+          action={canClear ? clearFilters : d.refresh}
+          label={canClear ? "Clear filters" : "Refresh records"}
         />
       )}
       <div className="pager">

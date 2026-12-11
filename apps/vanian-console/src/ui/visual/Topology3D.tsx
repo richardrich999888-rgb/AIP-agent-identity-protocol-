@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Box } from "lucide-react";
@@ -22,6 +22,7 @@ interface Props {
   onSelect: (node: TopologyNode) => void;
   command: GraphCommand | null;
   onFallback: () => void;
+  viewportTools: ReactNode;
 }
 type Runtime = {
   command: (c: GraphCommand) => void;
@@ -92,6 +93,7 @@ export default function Topology3D({
   selected,
   command,
   onFallback,
+  viewportTools,
 }: Props) {
   const target = useRef<HTMLDivElement>(null),
     runtime = useRef<Runtime | null>(null),
@@ -511,7 +513,12 @@ export default function Topology3D({
           </button>
         </div>
       ) : (
-        <span className="vgraph-orbit-tip">Drag to orbit · Scroll to zoom</span>
+        <>
+          <span className="vgraph-orbit-tip">
+            Drag to orbit · Scroll to zoom
+          </span>
+          {viewportTools}
+        </>
       )}
     </>
   );

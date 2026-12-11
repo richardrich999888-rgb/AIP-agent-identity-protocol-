@@ -389,6 +389,7 @@ test("relationship filters preserve graph positions and export only visible link
   const fallback = diagram.getByRole("button", { name: "Open 2D graph" });
   await expect(canvas.or(fallback)).toBeVisible();
   if (await fallback.isVisible()) {
+    await expect(diagram.getByRole("group", { name: "Graph viewport" })).toHaveCount(0);
     await fallback.click();
     await expect(nodes.first()).toBeVisible();
   } else {
@@ -423,6 +424,34 @@ test("relationship filters preserve graph positions and export only visible link
     await diagram.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
 });
+test("keyboard selection and Inspect show the source of a graph record", async ({
+  page, request, instance,
+}) => {
+  const def = pages.find((p) => p.slug === "agent-lineage")!;
+  const response = await request.get(instance.url + "/api/" + def.api);
+  expect(response.ok()).toBe(true);
+  const bundle = await response.json();
+  const node = bundle.graph.nodes.find((n: { kind: string }) => n.kind !== "agent");
+  expect(node).toBeDefined();
+
+  await page.goto(instance.url + "/agent-lineage");
+  const graph = page.locator(".vgraph").first();
+  const card = graph.locator(".react-flow__node").filter({
+    has: page.getByText(node.id, { exact: true }),
+  });
+  await card.focus();
+  await card.press("Enter");
+  const selection = graph.locator(".vgraph-selection");
+  await expect(selection.locator(".vgraph-selection-head")).toContainText(node.label);
+  await selection.getByRole("button", { name: "Inspect", exact: true }).click();
+  const details = page.getByRole("dialog", { name: node.label, exact: true });
+  await expect(details.getByText(node.id, { exact: true })).toBeVisible();
+  await expect(details.getByText(bundle.meta.source, { exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Close dialog" }).click();
+  await expect(details).toHaveCount(0);
+  await expect(selection.locator(".vgraph-selection-head")).toContainText(node.label);
+});
+
 test("data treatments and cost projections expose their evaluation basis", async ({
   page,
   instance,

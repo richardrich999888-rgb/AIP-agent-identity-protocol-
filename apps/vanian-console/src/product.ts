@@ -389,7 +389,7 @@ export const pages: PageDef[] = [
       ["cost", "Cost (USD)"],
       ["costKind", "Cost basis"],
     ],
-    ["costKind", "app", "group"],
+    ["costKind", "app", "model", "provider", "actor", "kind", "group"],
   ),
   page(
     "Operations",
@@ -421,6 +421,11 @@ export const pages: PageDef[] = [
 ];
 export const sections = [...new Set(pages.map((p) => p.section))];
 export const bySlug = Object.fromEntries(pages.map((p) => [p.slug, p]));
+// The demo trend groups a single day into two-hour UTC buckets.
+export function trendPeriod(at: string, days: number): Record<string, string> {
+  return days === 1 ? { bucket: at } : { day: at.slice(0, 10) };
+}
+
 export const analyticsTabs = [
   "Behavioral Activity",
   "Data Protection",
@@ -455,6 +460,8 @@ export const pretty = (s: string) =>
     costKind: "Cost basis",
     verification: "Signature",
     day: "Observation date",
+    bucket: "Two-hour period (UTC)",
+    alert: "Alert raised",
     priority: "Alert priority",
   })[s] || s.replace(/([A-Z])/g, " $1").replace(/^./, (a) => a.toUpperCase());
 export const field = (

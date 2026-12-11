@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type Bundle, type Entry } from "../types";
 import { bySlug } from "../navigation";
@@ -20,6 +20,58 @@ import { Topology } from "./visual/Topology";
 import { EvidenceSeal } from "./visual/EvidenceSeal";
 import { AlertContext } from "./AlertContext";
 import { PolicyEditor } from "./Policy";
+
+function gatewayLinks(row: Entry, slug: string, tools: boolean) {
+  const { decisionId, phase, agent, digest, server } = row.fields;
+  const links: [string, string][] = [];
+  // Decision IDs are 16 bytes. Receipt IDs add a phase to the same key.
+  if (
+    typeof decisionId === "string" &&
+    /^[0-9a-f]{32}$/.test(decisionId) &&
+    (row.id === decisionId ||
+      ((phase === "request" || phase === "reply") &&
+        row.id === decisionId + "/" + phase))
+  ) {
+    if (slug !== "identity-authorization")
+      links.push([
+        "Open decision",
+        "identity-authorization?decisionId=" + decisionId,
+      ]);
+    if (slug !== "audit-trails")
+      links.push(["View audit trail", "audit-trails?decisionId=" + decisionId]);
+  }
+  if (
+    (slug === "ai-agents" || slug === "agent-inventory") &&
+    agent === row.id &&
+    agent
+  ) {
+    links.push([
+      "View agent decisions",
+      "identity-authorization?" + new URLSearchParams({ agent }),
+    ]);
+  }
+  if (
+    (slug === "policies" || slug === "settings") &&
+    typeof digest === "string" &&
+    /^[0-9a-f]{64}$/.test(digest)
+  ) {
+    links.push([
+      "View policy decisions",
+      "identity-authorization?policy=" + digest,
+    ]);
+  }
+  if (slug === "mcp-servers" && tools) {
+    if (typeof server === "string" && server && row.name) {
+      const filters = new URLSearchParams({ server, tool: row.name });
+      links.push(["View tool decisions", "identity-authorization?" + filters]);
+    }
+  } else if ((slug === "mcp-servers" || slug === "integrations") && row.id) {
+    const filters = new URLSearchParams({ view: "tools", server: row.id });
+    links.push(["View server tools", "mcp-servers?" + filters]);
+  }
+  return links;
+}
+
 export default function Detail({
   row,
   slug,
@@ -35,10 +87,34 @@ export default function Detail({
   q.set("id", row.id);
   const [revision, U] = useState(0),
     query = useQuery({
-      queryKey: ["detail", p.api, row.id, d.mode, q.toString(), revision],
-      queryFn: () => request<Bundle>(p.api, d.mode, q),
+      queryKey: [
+        "detail",
+        p.api,
+        row.id,
+        d.mode,
+        d.role,
+        q.toString(),
+        revision,
+      ],
+      queryFn: async () => {
+        const bundle = await request<Bundle>(p.api, d.mode, q);
+        if (d.mode === "demo") return bundle;
+        const selected = bundle.selected;
+        if (!selected || selected.id !== row.id)
+          throw new Error(
+            "The source cannot supply this record in the current view.",
+          );
+        return bundle;
+      },
       retry: false,
     });
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const r = query.data?.selected ?? row;
   const [note, N] = useState(""),
     [status, St] = useState(r.state),
@@ -53,14 +129,15 @@ export default function Detail({
     [error, E] = useState(""),
     [tab, T] = useState("Overview"),
     [policyEdit, PE] = useState<Entry | null>(null);
-  const isAlert = r.id.startsWith("ALT-"),
-    isApp = r.id.startsWith("APP-"),
-    isAgent = r.id.startsWith("AGT-"),
+  const demo = d.mode === "demo";
+  const isAlert = demo && r.id.startsWith("ALT-"),
+    isApp = demo && r.id.startsWith("APP-"),
+    isAgent = demo && r.id.startsWith("AGT-"),
     isGuard = r.fields.policyId,
-    isEvidence = r.id.startsWith("B-"),
-    isConv = r.id.startsWith("CNV-"),
-    isExec = r.id.startsWith("EV-"),
-    isTest = r.id.startsWith("TEST-");
+    isEvidence = demo && r.id.startsWith("B-"),
+    isConv = demo && r.id.startsWith("CNV-"),
+    isExec = demo && r.id.startsWith("EV-"),
+    isTest = demo && r.id.startsWith("TEST-");
   const batch = r.fields.batch || (isEvidence ? r.id : "");
   const canEdit = d.mode === "demo" && d.role === "Administrator",
     canCase = d.mode === "demo" && d.role !== "Auditor";
@@ -134,7 +211,45 @@ export default function Detail({
               "rollbackVersions",
             ].includes(k),
         );
-  const exportRecord = () =>
+  const exportRecord = async () => {
+    if (d.mode === "live") {
+      const { data } = await query.refetch({ throwOnError: true });
+      const record = data?.selected;
+      if (!record || !mounted.current) return;
+      // Download only the approved record metadata and evidence digests.
+      const fields = Object.fromEntries(
+        Object.entries(record.fields).filter(
+          ([key, value]) =>
+            ["digest", "archiveSha256", "chainHead", "fingerprint"].includes(
+              key,
+            ) &&
+            typeof value === "string" &&
+            /^(?:sha256:)?[0-9a-f]{64}$/i.test(value),
+        ),
+      );
+      saveFile(
+        "vanian-live-" + record.id.replaceAll("/", "-") + ".json",
+        JSON.stringify(
+          {
+            mode: "live",
+            source: record.source,
+            snapshot: data.meta.asOf,
+            processedAt: data.meta.processedAt,
+            status: data.meta.status,
+            record: {
+              id: record.id,
+              at: record.at,
+              state: record.state,
+              group: record.group,
+              fields,
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
     saveFile(
       "vanian-" + d.mode + "-" + r.id.replaceAll("/", "-") + ".json",
       JSON.stringify(
@@ -152,6 +267,38 @@ export default function Detail({
         2,
       ),
     );
+  };
+  if (
+    d.mode === "live" &&
+    (query.isError || query.isFetching || !query.data?.selected)
+  ) {
+    return (
+      <Layer drawer title="Record details" close={close}>
+        <div className="drawer-body">
+          {query.isFetching || query.isLoading ? (
+            <Loading />
+          ) : (
+            <>
+              <p role="alert" className="error-msg">
+                {query.error?.message ??
+                  "This record is currently unavailable."}
+              </p>
+              <button className="btn" onClick={() => void query.refetch()}>
+                Retry record
+              </button>
+            </>
+          )}
+        </div>
+      </Layer>
+    );
+  }
+  const gateway =
+    d.mode === "live" &&
+    query.data?.meta.source === "VANIAN Gateway" &&
+    r.source === "VANIAN Gateway";
+  const links = gateway
+    ? gatewayLinks(r, slug, d.params.get("view") === "tools")
+    : [];
   return (
     <Layer
       drawer
@@ -180,6 +327,24 @@ export default function Detail({
             {r.id} · {stamp(r.at, true)}
           </p>
         </div>
+        {links.length > 0 && (
+          <div
+            className="btn-group"
+            role="group"
+            aria-label="Related gateway records"
+          >
+            {links.map(([label, href]) => (
+              <button
+                key={label}
+                className="btn small"
+                onClick={() => d.go(href)}
+              >
+                {label}
+                <I n="right" size={14} />
+              </button>
+            ))}
+          </div>
+        )}
         {query.isError && (
           <p role="alert" className="error-msg">
             {query.error.message}
@@ -244,6 +409,7 @@ export default function Detail({
                 {canEdit && !raw && (
                   <button
                     className="btn small"
+                    disabled={busy}
                     onClick={() =>
                       job(async () => {
                         const v = await request(
@@ -323,7 +489,9 @@ export default function Detail({
                     const qp = new URLSearchParams(d.params);
                     qp.set("id", String(isGuard));
                     const v = await request<Bundle>("policies", d.mode, qp);
-                    if (v.selected) PE(v.selected);
+                    if (!v.selected)
+                      throw new Error("The linked policy is unavailable.");
+                    PE(v.selected);
                   })
                 }
               >
@@ -379,7 +547,14 @@ export default function Detail({
                 ["Source", r.source],
                 [
                   "Evidence reference",
-                  String(batch || r.fields.coverage || "No linked batch"),
+                  gateway
+                    ? String(
+                        r.fields.digest ||
+                          r.fields.decisionId ||
+                          r.fields.fingerprint ||
+                          r.id,
+                      )
+                    : String(batch || r.fields.coverage || "No linked batch"),
                 ],
                 ["Observed at", stamp(r.at, true)],
                 ["Processing", query.data?.meta.status ?? "Loading"],
@@ -563,9 +738,13 @@ export default function Detail({
       </div>
       <div className="layer-foot">
         <span className="muted">{r.source}</span>
-        <button className="btn" onClick={exportRecord}>
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() => job(exportRecord)}
+        >
           <I n="download" size={14} />
-          Export record
+          {d.mode === "live" ? "Export record metadata" : "Export record"}
         </button>
       </div>
       {policyEdit && <PolicyEditor row={policyEdit} close={() => PE(null)} />}

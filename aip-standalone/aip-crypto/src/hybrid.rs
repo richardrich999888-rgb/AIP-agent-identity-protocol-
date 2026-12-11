@@ -80,8 +80,7 @@
 use ed25519_dalek::{Signer as _, SigningKey, Verifier as _, VerifyingKey};
 use ml_dsa::{
     EncodedSignature, EncodedVerifyingKey, Keypair as _, MlDsa65, Signature as MlDsaSignature,
-    Signer as _, SigningKey as MlDsaSigningKey, Verifier as _, VerifyingKey as MlDsaVerifyingKey,
-    B32,
+    SigningKey as MlDsaSigningKey, VerifyingKey as MlDsaVerifyingKey, B32,
 };
 
 use aip_types::{AipError, AlgorithmId, Signature};

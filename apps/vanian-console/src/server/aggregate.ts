@@ -205,6 +205,10 @@ export function eventRow(
           : "Observed workload · correlated identity",
       assignee: "Unassigned",
       day: e.at.slice(0, 10),
+      bucket: new Date(
+        Math.floor(Date.parse(e.at) / 7200000) * 7200000,
+      ).toISOString(),
+      alert: e.alert ? "Yes" : "No",
       tokens: e.tokens,
       cost: e.cost,
       costKind: e.costKind,
@@ -328,6 +332,7 @@ export function paginate(
       "event",
       "agent",
       "batch",
+      ...["bucket", "alert"].filter((key) => params.has(key)),
     ]),
   ];
   b.facets = Object.fromEntries(
