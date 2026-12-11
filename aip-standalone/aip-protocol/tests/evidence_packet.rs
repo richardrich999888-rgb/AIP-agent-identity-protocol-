@@ -1592,3 +1592,48 @@ fn p0_1_every_existing_rule_survives_the_new_one() {
     }
     assert!(report.valid);
 }
+
+#[test]
+fn adverse_receipt_cannot_confirm_a_second_independently_signed_decision() {
+    let f = build_fixture();
+    let mut ctx = f.ctx.clone();
+    ctx.revocation_evidence = Some(fresh_revocation_list(&[]));
+    let original = verify_packet(&f.packet, &ctx);
+    assert!(original.valid && original.receipt_verified);
+    assert_eq!(original.trust_floor, TrustFloor::CounterpartySigned);
+
+    // Model a second submission of the same invoice. Only the first decision
+    // has a ledger receipt; both submissions have a genuine agent signature.
+    let mut second = f.packet.clone();
+    second.decision.decision_id[0] ^= 1;
+    let performed_at = second.actions[0].performed_at;
+    replace_action_at(&mut second, &f, performed_at);
+    let report = verify_packet(&second, &ctx);
+    assert!(report.rule(rules::CANONICAL_HASH).unwrap().pass);
+    assert!(report.rule(rules::AGENT_SIGNATURE).unwrap().pass);
+    assert!(report.rule(rules::ACTION_ATTESTATIONS).unwrap().pass);
+    assert_rule_failed(&report, rules::RECEIPT_BINDING);
+    assert_rule_failed(&report, rules::TRUST_FLOOR);
+    assert!(!report.receipt_verified);
+    assert_eq!(report.trust_floor, TrustFloor::AuthorityBound);
+}
+
+#[test]
+fn adverse_clean_signed_list_cannot_clear_a_locally_revoked_delegation() {
+    let f = build_fixture();
+    let mut ctx = f.ctx.clone();
+    ctx.revocation_evidence = Some(fresh_revocation_list(&[]));
+    let before = verify_packet(&f.packet, &ctx);
+    assert!(before.valid && before.revocation_clear);
+    assert_eq!(before.trust_floor, TrustFloor::CounterpartySigned);
+
+    ctx.revoked_jtis.insert(f.packet.delegation_chain[0].jti);
+    let after = verify_packet(&f.packet, &ctx);
+    assert_rule_failed(&after, rules::REVOCATION);
+    assert_rule_failed(&after, rules::TRUST_FLOOR);
+    assert!(!after.revocation_clear);
+    // The original receipt remains authentic. It cannot grant authority.
+    assert!(after.receipt_verified);
+    assert!(!after.tampered);
+    assert_eq!(after.trust_floor, TrustFloor::AgentSigned);
+}
