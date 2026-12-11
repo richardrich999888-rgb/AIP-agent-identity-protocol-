@@ -25,14 +25,14 @@ Standing constraints inherited from the gateway loop: G0 is BLOCKED on G-D7 (fou
 | I14 Discovery | TODO | |
 | I15 Approval, credentials, sandbox | TODO | |
 | I16 Scanning, A2A, deception, memory | TODO | |
-| I17 Computed and admin screens | TODO | |
+| I17 Computed and admin screens | IN_PROGRESS | [Six gateway views](evidence/gateway-reports/README.md). ROI, Ghost & Orphan AI and Deployments remain in Demo. |
 | I18 Final qualification | TODO | |
 
 ## Screen ledger
 
-A screen is LIVE only when an end-to-end Playwright test drives real traffic or real input through the backend to that screen, on the built Worker, with the reader's tenant checks on. The 14 LIVE rows are inherited from the console branch at `3ad67a7`; their evidence is the gateway loop's G9 record and is re-qualified in I18.
+A screen is LIVE only when an end-to-end Playwright test drives real traffic or real input through the backend to that screen, on the built Worker, with the reader's tenant checks on. Seven LIVE views use signed archives and thirteen use the authenticated gateway. An operator needs both sources for all twenty views. The gateway views are read-only and reflect the records in the selected time window.
 
-The December controls run exercises Demo actions on all 46 existing routes. The 14 LIVE screens also have end-to-end evidence from the signed archive or the gateway reader. [Console controls qualification](evidence/console-controls/README.md)
+[Previous control qualification](evidence/console-controls/README.md) · [Six additional gateway screens](evidence/gateway-reports/README.md)
 
 | Screen | Status | Backing module | Evidence |
 | --- | --- | --- | --- |
@@ -45,13 +45,13 @@ The December controls run exercises Demo actions on all 46 existing routes. The 
 | MCP Servers (`mcp-servers`) | LIVE | gateway reader `servers`, `tools` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Behavioral Activity (`behavioral-activity`) | DEMO | I8 | |
 | Data Protection, analytics view (`data-analytics`) | DEMO | I2 | |
-| Risk Analysis (`risk-analysis`) | DEMO | I17 | |
-| AI Adoption (`ai-adoption`) | DEMO | I17 | |
+| Risk Analysis (`risk-analysis`) | LIVE | gateway reader `risk-analysis` | [Gateway reports](evidence/gateway-reports/README.md) |
+| AI Adoption (`ai-adoption`) | LIVE | gateway reader `ai-adoption` | [Gateway reports](evidence/gateway-reports/README.md) |
 | ROI (`roi`) | DEMO | I17 | |
-| Analytics (`analytics`) | DEMO | I17 | |
+| Analytics (`analytics`) | LIVE | gateway reader `analytics` | [Gateway reports](evidence/gateway-reports/README.md) |
 | Conversation Explorer (`conversations`) | DEMO | I8; intent column I5 | |
 | Intent Classification (`intent-classification`) | DEMO | I5 | |
-| Alerts (`alerts`) | LIVE (entries only) | gateway reader `alerts`; rules I6 | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
+| Alerts (`alerts`) | LIVE | gateway reader `alerts` (entries only, rules I6) | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Investigations (`investigations`) | DEMO | I7 | |
 | Runtime Protection (`runtime-protection`) | DEMO | I4 | |
 | Guardrails (`guardrails`) | DEMO | I3 | |
@@ -72,16 +72,16 @@ The December controls run exercises Demo actions on all 46 existing routes. The 
 | Runtime Activity (`runtime-activity`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
 | Execution Evidence (`evidence-audit`) | LIVE | gateway reader `receipts` | [I0 built Worker and gateway](https://github.com/richardrich999888-rgb/AIP-agent-identity-protocol-/actions/runs/48335690483/job/148415975023) |
 | Verification (`verification`) | LIVE | archive reader | [G9 console qualification](../gateway/LOOP_PROGRESS.md) |
-| Audit Trails (`audit-trails`) | DEMO | I17 | |
+| Audit Trails (`audit-trails`) | LIVE | gateway reader `audit-trails` | [Gateway reports](evidence/gateway-reports/README.md) |
 | Spending (`ai-finops`) | DEMO | I9 | |
 | Token Usage (`token-usage`) | DEMO | I9 | |
 | Cost Optimization (`cost-optimization`) | DEMO | I9 | |
-| Integrations (`integrations`) | DEMO | I17 | |
+| Integrations (`integrations`) | LIVE | gateway reader `integrations` | [Gateway reports](evidence/gateway-reports/README.md) |
 | Deployments (`deployments`) | DEMO | I17 | |
 | SSO & SCIM (`sso`) | DEMO | I12 | |
 | Roles & Permissions (`rbac`) | DEMO | I12 | |
 | Billing (`billing`) | DEMO | I12 | |
-| Settings (`settings`) | DEMO | I17 | |
+| Settings (`settings`) | LIVE | gateway reader `settings` | [Gateway reports](evidence/gateway-reports/README.md) |
 | Detection Content | NEW | I6 | |
 | Human Approval | NEW | I15 | |
 | Credential Brokering | NEW | I15 | |
@@ -91,7 +91,7 @@ The December controls run exercises Demo actions on all 46 existing routes. The 
 | Deception | NEW | I16 | |
 | Memory Protection | NEW | I16 | |
 
-Totals: 54 screens. LIVE 14, DEMO 32, NEW 8, BLOCKED 0.
+Totals across 54 screens — 20 LIVE, 26 DEMO, 8 NEW, 0 BLOCKED.
 
 ## Pass log
 
@@ -176,3 +176,9 @@ The built Worker showed verified rows on seven gateway screens after eight MCP c
 Console revision `856b566c7b233fc72259550ca0a82b7a8d6aded8` addresses I-D7 through I-D11. The fixes cover reader failures and redaction, stale selections and retries, navigation and module controls, keyboard graph inspection, and scoped exports. The built Worker passed 87 Playwright tests, and 30 native and adapter tests passed with zero skips. On two emulated touch viewports, all 16 checks passed. The paired gateway run used backend `af22332e934d6dfd4a2a40bf5c1cc771e81681f3`. Eight MCP calls produced five blocks and three tool calls. Seven gateway screens exercised 35 record controls, and seven archive screens exercised real native records with tenant checks. [Defects, commands and raw evidence](evidence/console-controls/README.md)
 
 I0 remains **BLOCKED** on G-D7. I1 remains TODO. Screen ledger totals are **14 LIVE / 32 DEMO / 8 NEW / 0 BLOCKED**.
+
+### Additional live console buttons, 11 December 2026 (IST)
+
+I17 is **IN_PROGRESS**. Six computed and administrative views use authenticated gateway records. The built Worker passed 88 Playwright tests with no retries or skips and 32 native and adapter checks. The paired run verified 78 record actions and 26 denied requests on 13 gateway screens. Seven archive screens also passed using signed process observations. Totals are **20 LIVE / 26 DEMO / 8 NEW / 0 BLOCKED**. Each view has the scope described in the [report and source records](evidence/gateway-reports/README.md).
+
+The reader now uses cryptography 50.0.0 for qualification (8fc2835). The gateway projections and their HTTPS regressions are at 78a1279. Console 540e6a0 includes the six screens, chart filters and related-record links. The report records I-D12 through I-D14, reproduction commands and failing runs. I0 remains **BLOCKED** on G-D7. I1 remains TODO. ROI requires measured cost and outcome inputs. Ghost & Orphan AI requires reconciled inventory and independent bindings. Deployments requires an air-gapped install verified on a fresh cluster.

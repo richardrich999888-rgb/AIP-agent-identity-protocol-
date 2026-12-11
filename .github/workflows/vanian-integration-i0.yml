@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          ref: 856b566c7b233fc72259550ca0a82b7a8d6aded8
+          ref: 540e6a09994e413ce949946c91bf5d54dbe9e837
           path: console-source
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
