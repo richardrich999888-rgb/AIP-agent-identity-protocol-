@@ -18,6 +18,18 @@ Configuration fields are `tenant`, `group`, `members` (subject to Administrator,
 | agents, inventory | Identities with an observed signed decision containing a verified authority reference |
 | policies | Signed versions and current local activation |
 | alerts | Blocked call entries |
+| analytics | Signed request decisions grouped by UTC day, with allow and block counts |
+| risk-analysis | Blocked decisions grouped by reason, with distinct named server/tool pairs and distinct agents with authority |
+| ai-adoption | Decisions with both an agent ID and an authorization reference, grouped by agent, with distinct agent, server and server/tool counts |
+| audit-trails | Signed requests and replies ordered by time, with the shared decision ID and counts by phase |
+| integrations | Latest MCP server listings, with totals for present tools, clean scans, findings and pending scans |
+| settings | Current locally activated signed policy, authenticated role and configured group. The date filter applies to the policy signing time. |
+
+The six reports use the same signed records as the detail screens. Counts and charts cover all matching records before pagination. Day buckets use the recorded UTC timestamp. Agent and reason charts show up to 20 groups by descending frequency, breaking ties alphabetically. An allowed request may still await its reply. Each signed request and each received reply contributes one audit event. Integrations counts a tool as pending while both its scan and scan verdict are absent. A failed scan or a mismatch between the signed scan and its index makes that report unavailable.
+
+Use `q` for case-insensitive text search. Values of `day` (YYYY-MM-DD), `decisionId`, `decision`, `phase`, `agent`, `server`, `tool`, `reason` and `policy` match exactly on rows that expose the field. The value `all` is literal for those fields. Omit the filter to clear it. Only `group` recognizes the workspace-wide selection. Filter menus list up to 100 distinct nonempty values from the filtered records. For example, `/v1/gateway/audit-trails?phase=reply&size=1` returns the latest matching reply and the count across the selected window.
+
+An authorized selection with zero matches returns an empty list. A missing underlying corpus or active policy, invalid signature, inconsistent reply index, report larger than 50,000 records or response larger than 8 MiB returns HTTP 503 without rows.
 
 List responses follow the console Bundle contract. They support search, window, scope, sorting, pagination and scoped detail. Each read uses one read-only SQLite transaction. Unreadable evidence, invalid signatures or more than 50,000 source rows in the requested projection return an error. For pre-reader databases, a fresh tools/list provides a server observation timestamp. The operator must scope and retain the underlying store accordingly. The reader authenticates the signed records it returns. For proof of completeness and independent observations, use the G7 offline verifier.
 
