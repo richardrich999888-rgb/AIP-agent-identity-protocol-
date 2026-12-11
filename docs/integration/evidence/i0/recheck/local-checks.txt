@@ -1,0 +1,13 @@
+git version 2.56.1
+git-lfs/3.6.1 (GitHub; linux amd64; go 1.24.4)
+Python 3.12.16
+ruff 0.14.8
+mypy 1.18.2 (compiled: yes)
+pytest 9.0.3
+All checks passed!
+Success: no issues found in 8 source files
+................................................................. [ 95%]
+...                                                                      [100%]
+68 passed, 7 subtests passed in 1.92s
+../reproduced-i0.cdx.json: 70 components
+1465ba67ae6f1b2a7e63c03065bdaddea8f281dc125ae5f505ecf522cb547e3d  ../reproduced-i0.cdx.json

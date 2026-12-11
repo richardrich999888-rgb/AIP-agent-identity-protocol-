@@ -15,12 +15,19 @@ if [[ ! -x "$gateway" ]]; then
 fi
 "$gateway" --version | python3 -c 'import json,sys; assert json.load(sys.stdin)["git_revision"] == "b22a72a024a29699b559ea8df2deb32c7bcb4ccf"'
 python=python3
-python_requirements=('cryptography==46.0.6')
+cryptography_version=50.0.0
+python_requirements=("cryptography==$cryptography_version")
 if [[ " $* " == *" --check-reader "* || " $* " == *" --console-test "* ]]; then
   python_requirements+=('pysqlite3==0.6.2')
 fi
 ready_python() {
-  "$1" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert hasattr(Ed25519PublicKey,"public_bytes_raw")' 2>/dev/null || return 1
+  "$1" -c '
+import sys
+import cryptography
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+if cryptography.__version__ != sys.argv[1] or not hasattr(Ed25519PublicKey, "public_bytes_raw"):
+    sys.exit(1)
+' "$cryptography_version" 2>/dev/null || return 1
   if (( ${#python_requirements[@]} > 1 )); then
     "$1" -c 'import runpy; runpy.run_path("deploy/gateway/reader/reader.py")' 2>/dev/null || return 1
   fi

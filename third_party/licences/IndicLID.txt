@@ -1,0 +1,9 @@
+AI4Bharat/IndicLID has no LICENSE file at commit e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8.
+Its licence is stated in README.md at that commit, section "License" (line 405):
+
+The IndicLID code (and models) are released under the MIT License.
+
+Source: https://github.com/AI4Bharat/IndicLID/blob/e4bfe42923c5ad581ccb64ca9feb38c0cd572ba8/README.md#license
+Recorded on 2026-12-09 for the VANIAN integration (deploy/integration/pins.lock).
+The MIT License text that applies is the standard one at https://opensource.org/license/mit;
+IndicLID does not ship a copy or name a copyright holder in the repository.

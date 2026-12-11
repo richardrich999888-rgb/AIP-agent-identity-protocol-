@@ -1,6 +1,10 @@
 """Tenant-bound HTTPS reader for one gateway database. Requires cryptography."""
 
+from __future__ import annotations
+
 import argparse
+from collections import Counter
+from collections.abc import Iterator
 import contextlib
 from datetime import datetime, timezone
 import hashlib
@@ -12,22 +16,66 @@ from pathlib import Path
 import sqlite3
 import ssl
 import time
+from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import parse_qsl, urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-# The system library can predate the DB/WAL page-size fix. Check before opening a database.
-if sqlite3.sqlite_version_info < (3, 54, 0):
+# The fallback implements the same DB-API but ships without typing metadata.
+# Check the loaded SQLite engine for the DB/WAL page-size fix before opening a database.
+if not TYPE_CHECKING and sqlite3.sqlite_version_info < (3, 54, 0):
     from pysqlite3 import dbapi2 as sqlite3
 if sqlite3.sqlite_version_info < (3, 54, 0):
     raise RuntimeError("Gateway reader requires SQLite 3.54.0 or later")
 
-RESOURCES = {"decisions", "receipts", "servers", "tools", "agents", "inventory", "policies", "alerts"}
+REPORTS = {"analytics", "risk-analysis", "ai-adoption", "audit-trails", "integrations", "settings"}
+RESOURCES = REPORTS | {
+    "decisions",
+    "receipts",
+    "servers",
+    "tools",
+    "agents",
+    "inventory",
+    "policies",
+    "alerts",
+}
 SOURCE = "VANIAN Gateway"
 MAX_ROWS = 50000
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+EXACT_FILTERS = {
+    "day",
+    "agent",
+    "decisionId",
+    "server",
+    "tool",
+    "policy",
+    "phase",
+    "decision",
+    "reason",
+}
 
 
-def iso(ms):
+class ReaderConfig(TypedDict):
+    tenant: str
+    group: str
+    members: dict[str, str]
+    gateway_id: str
+    gateway_key: str
+    policy_key: str
+    approver_key: str
+
+
+class Row(TypedDict):
+    id: str
+    name: str
+    at: str
+    state: str
+    source: str
+    group: str
+    fields: dict[str, str | int | bool]
+
+
+def iso(ms: int) -> str:
     return (
         datetime.fromtimestamp(ms / 1000, timezone.utc)
         .isoformat(timespec="milliseconds")
@@ -35,7 +83,26 @@ def iso(ms):
     )
 
 
-def checked(raw, identity, public, kinds):
+def octets(value: object, length: int) -> bytes:
+    if (
+        not isinstance(value, list)
+        or len(value) != length
+        or any(type(x) is not int for x in value)
+    ):
+        raise ValueError("malformed byte array")
+    return bytes(value)
+
+
+def optional_digest(value: object) -> str:
+    return "" if value is None else octets(value, 32).hex()
+
+
+def checked(
+    raw: bytes, identity: str, public: str, kinds: set[str]
+) -> tuple[dict[str, Any], int, str]:
+    # Bound the signed envelope and enforce the producer's 256 KiB canonical record budget.
+    if len(raw) > 512 * 1024:
+        raise ValueError("oversized signed record")
     envelope = json.loads(raw)
     record, sig = envelope["record"], envelope["signature"]
     data = json.dumps(
@@ -43,57 +110,67 @@ def checked(raw, identity, public, kinds):
     ).encode()
     digest = hashlib.sha256(data).digest()
     if (
-        record["type"] not in kinds
+        len(data) > 256 * 1024
+        or record["type"] not in kinds
         or sig["algorithm"] != "Ed25519"
         or sig["signer_id"] != identity
-        or bytes(sig["payload_hash"]) != digest
-        or len(sig["nonce"]) != 16
+        or octets(sig["payload_hash"], 32) != digest
     ):
         raise ValueError("signature envelope mismatch")
     preimage = (
         b"\x01"
         + identity.encode()
         + sig["timestamp"].to_bytes(8, "little")
-        + bytes(sig["nonce"])
+        + octets(sig["nonce"], 16)
         + digest
     )
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(public)).verify(
-        bytes(sig["signature_bytes"]), hashlib.sha256(preimage).digest()
+        octets(sig["signature_bytes"], 64), hashlib.sha256(preimage).digest()
     )
     return record["body"], sig["timestamp"], digest.hex()
 
 
-def row(group, identifier, name, at, state, **fields):
+def row(
+    group: str, identifier: str, name: str, at: int, state: str, **fields: str | int | bool
+) -> Row:
     return dict(
         id=identifier, name=name, at=iso(at), state=state, source=SOURCE, group=group, fields=fields
     )
 
 
-def rows(db, resource, cfg):
+def rows(db: sqlite3.Connection, resource: str, cfg: ReaderConfig) -> Iterator[Row]:
     group = cfg["group"]
 
-    def records(sql):
+    def records(sql: str) -> Iterator[tuple[Any, ...]]:
         for count, item in enumerate(db.execute(sql)):
             if count >= MAX_ROWS:
                 raise RuntimeError("read window exceeds configured capacity")
             yield item
 
-    if resource in {"servers", "tools"}:
-        servers = {s: [at, []] for s, at in records("SELECT server,observed_ms FROM server_lists")}
-        for server, tool, digest, signed, changed in records(
-            "SELECT server,tool,digest,scan,changed FROM tools WHERE present=1"
+    if resource in {"servers", "tools", "integrations"}:
+        servers: dict[str, tuple[int, list[Row]]] = {
+            s: (at, []) for s, at in records("SELECT server,observed_ms FROM server_lists")
+        }
+        for server, tool, digest, signed, changed, indexed_verdict in records(
+            "SELECT server,tool,digest,scan,changed,scan_verdict FROM tools WHERE present=1"
         ):
-            if server not in servers:
+            if server not in servers or not tool or len(digest) != 32:
                 raise ValueError("inventory needs a fresh complete list")
             verdict, hits = "Pending", []
-            if signed:
+            if signed is not None:
                 approval, _, _ = checked(
                     signed, cfg["approver_key"], cfg["approver_key"], {"vanian.gateway.approval.v1"}
                 )
                 fp = approval["fingerprint"]
-                if (fp["server"], fp["tool"], bytes(fp["sha256"])) != (server, tool, digest):
+                if (fp["server"], fp["tool"], octets(fp["sha256"], 32)) != (server, tool, digest):
                     raise ValueError("scan binding mismatch")
                 verdict, hits = approval["verdict"], approval["rule_hits"]
+                if resource == "integrations" and (
+                    verdict != indexed_verdict or verdict not in {"clean", "findings"}
+                ):
+                    raise ValueError("scan unavailable or inconsistent")
+            elif resource == "integrations" and indexed_verdict is not None:
+                raise ValueError("missing signed scan")
             at, tools = servers[server]
             identifier = json.dumps([server, tool], separators=(",", ":"))
             entry = row(
@@ -109,6 +186,8 @@ def rows(db, resource, cfg):
             )
             tools.append(entry)
         for server, (at, tools) in servers.items():
+            if not server or not at:
+                raise ValueError("invalid server observation")
             if resource == "tools":
                 yield from tools
             else:
@@ -116,6 +195,11 @@ def rows(db, resource, cfg):
                     key: sum(t["fields"]["scan"] == key for t in tools)
                     for key in ("clean", "findings", "Pending")
                 }
+                detail = (
+                    {"server": server}
+                    if resource == "integrations"
+                    else {"toolNames": ", ".join(t["name"] for t in tools)}
+                )
                 yield row(
                     group,
                     server,
@@ -126,17 +210,28 @@ def rows(db, resource, cfg):
                     clean=counts["clean"],
                     findings=counts["findings"],
                     pending=counts["Pending"],
-                    toolNames=", ".join(t["name"] for t in tools),
+                    **detail,
                 )
         return
-    if resource == "policies":
-        active = db.execute("SELECT version FROM policy_history ORDER BY id DESC LIMIT 1").fetchone()
+    if resource in {"policies", "settings"}:
+        active = db.execute(
+            "SELECT version FROM policy_history ORDER BY id DESC LIMIT 1"
+        ).fetchone()
         for version, stored_digest, signed in records("SELECT version,digest,signed FROM policies"):
             policy, at, digest = checked(
                 signed, cfg["policy_key"], cfg["policy_key"], {"vanian.gateway.policy.v1"}
             )
             if version != policy["version"] or stored_digest.hex() != digest:
                 raise ValueError("policy index mismatch")
+            if resource == "settings":
+                if active != (version,):
+                    continue
+                if (
+                    not 0 < version < 2**53
+                    or type(policy["approved_clean_only"]) is not bool
+                    or not isinstance(policy["rules"], list)
+                ):
+                    raise ValueError("invalid active policy")
             yield row(
                 group,
                 str(version),
@@ -149,45 +244,53 @@ def rows(db, resource, cfg):
                 digest=digest,
             )
         return
-    agents = {}
-    for key, request, reply in records("SELECT id,request,response FROM calls"):
+    agents: dict[str, list[int]] = {}
+    for key, request, reply, result_hash in records(
+        "SELECT id,request,response,result_hash FROM calls"
+    ):
         body, _, digest = checked(
             request,
             cfg["gateway_id"],
             cfg["gateway_key"],
             {"vanian.gateway.request.v1", "vanian.gateway.request.v2"},
         )
-        if bytes(body["decision_id"]) != key:
+        if octets(body["decision_id"], 16) != key:
             raise ValueError("decision index mismatch")
         decision, agent = key.hex(), body["agent_id"] or ""
         target = (body["server"] or "Unknown server") + " / " + (body["tool"] or "Unknown tool")
         at, verdict = body["time_ms"], body["verdict"]
+        if verdict not in {"allow", "block"} or not body["reason"]:
+            raise ValueError("invalid decision")
         fields = dict(
             decision=verdict,
             agent=agent,
             server=body["server"] or "",
             tool=body["tool"] or "",
             reason=body["reason"],
-            authorization=bytes(body["authorization_ref"] or []).hex(),
-            policy=bytes(body.get("policy_ref") or []).hex(),
+            authorization=optional_digest(body["authorization_ref"]),
+            policy=optional_digest(body.get("policy_ref")),
             decisionId=decision,
         )
         if resource in {"agents", "inventory"}:
             if agent and body["authorization_ref"]:
-                entry = agents.setdefault(agent, [at, 0, 0])
-                entry[0] = max(entry[0], at)
-                entry[1] += 1
-                entry[2] += verdict == "allow"
-        elif resource == "decisions" or (resource == "alerts" and verdict == "block"):
+                activity = agents.setdefault(agent, [at, 0, 0])
+                activity[0] = max(activity[0], at)
+                activity[1] += 1
+                activity[2] += verdict == "allow"
+        elif resource in {"decisions", "analytics", "risk-analysis", "ai-adoption", "alerts"}:
+            if resource == "alerts" and verdict != "block":
+                continue
             yield row(
                 group,
                 decision,
-                target if resource == "decisions" else body["reason"],
+                body["reason"] if resource == "alerts" else target,
                 at,
                 verdict,
                 **fields,
             )
-        elif resource == "receipts":
+        elif resource in {"receipts", "audit-trails"}:
+            if (reply is None) != (result_hash is None):
+                raise ValueError("incomplete reply record")
             yield row(
                 group,
                 decision + "/request",
@@ -196,17 +299,26 @@ def rows(db, resource, cfg):
                 "Verified",
                 phase="request",
                 digest=digest,
-                paramsDigest=bytes(body["params_sha256"] or []).hex(),
+                paramsDigest=optional_digest(body["params_sha256"]),
                 **fields,
             )
-            if reply:
+            if reply is not None:
                 result, _, signed_digest = checked(
                     reply,
                     cfg["gateway_id"],
                     cfg["gateway_key"],
                     {"vanian.gateway.response.v1", "vanian.gateway.response.v2"},
                 )
-                if bytes(result["decision_id"]) != key or verdict != "allow":
+                if (
+                    octets(result["decision_id"], 16) != key
+                    or verdict != "allow"
+                    or octets(result["result_sha256"], 32) != result_hash
+                    or (
+                        "policy_verdict" in body
+                        and result.get("policy_ref") != body.get("policy_ref")
+                    )
+                    or result.get("policy_verdict") != body.get("policy_verdict")
+                ):
                     raise ValueError("reply binding mismatch")
                 yield row(
                     group,
@@ -216,7 +328,7 @@ def rows(db, resource, cfg):
                     "Verified",
                     phase="reply",
                     digest=signed_digest,
-                    resultDigest=bytes(result["result_sha256"]).hex(),
+                    resultDigest=result_hash.hex(),
                     **fields,
                 )
     for agent, (at, total, allowed) in agents.items():
@@ -237,8 +349,52 @@ class BadQuery(Exception):
     pass
 
 
-def listing(database, cfg, resource, role, params):
-    def number(key, default, maximum):
+def summarize(resource: str, scoped: list[Row]) -> dict[str, object]:
+    # Count the complete filtered transaction before pagination, never just visible rows.
+    fields = [r["fields"] for r in scoped]
+    if resource == "integrations":
+        return {
+            "stats": {
+                key: sum(int(f[key]) for f in fields)
+                for key in ("tools", "clean", "findings", "pending")
+            }
+        }
+    if resource == "settings":
+        return {}
+    if resource == "analytics":
+        verdicts = Counter(f["decision"] for f in fields)
+        stats = {"allowed": verdicts["allow"], "blocked": verdicts["block"]}
+        chart, counts = "byDay", Counter(r["at"][:10] for r in scoped)
+    elif resource == "audit-trails":
+        chart, counts = "byPhase", Counter(str(f["phase"]) for f in fields)
+        stats = {"requests": counts["request"], "replies": counts["reply"]}
+    else:
+        # Logical agent counts require both a signed identity and an authority reference.
+        agents = Counter(str(f["agent"]) for f in fields if f["agent"] and f["authorization"])
+        # Names are unique per server. Missing target components contribute no target.
+        targets = {(f["server"], f["tool"]) for f in fields if f["server"] and f["tool"]}
+        stats = {"agents": len(agents)}
+        if resource == "risk-analysis":
+            stats["targets"] = len(targets)
+            chart, counts = "byReason", Counter(str(f["reason"]) for f in fields)
+        else:
+            stats["servers"] = len({f["server"] for f in fields if f["server"]})
+            stats["tools"] = len(targets)
+            chart, counts = "byAgent", agents
+    # Bound chart labels independently of the exact counts above, with stable tie-breaks.
+    series = sorted(counts.items())
+    if chart != "byDay":
+        series = sorted(series, key=lambda item: -item[1])[:20]
+    return {
+        "stats": stats,
+        "summaries": {chart: [{"name": key, "value": count} for key, count in series]},
+    }
+
+
+def listing(
+    database: Path, cfg: ReaderConfig, resource: str, role: str, params: dict[str, str]
+) -> dict[str, object]:
+    def number(key: str, default: int, maximum: int) -> int:
         value = params.get(key, str(default))
         if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= maximum:
             raise BadQuery(key)
@@ -250,36 +406,42 @@ def listing(database, cfg, resource, role, params):
     if direction not in {"asc", "desc"}:
         raise BadQuery("dir")
     now = time.time_ns() // 1_000_000
-    start = now - days * 86400000
+    start, end = iso(now - days * 86400000), iso(now)
     with contextlib.closing(
         sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
     ) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         data = list(rows(db, resource, cfg))
-    as_of = max((r["at"] for r in data), default=iso(now))
+    if resource in REPORTS and not 0 < len(data) <= MAX_ROWS:
+        raise ValueError("source missing or exceeds capacity")
+    control = {"group", "days", "q", "sort", "dir", "page", "size", "id", "view", "tab"}
+    filters = {k: v for k, v in params.items() if k not in control and v}
     scoped = []
     for r in data:
-        cells = {**r["fields"], **r}
         if group.casefold() not in {"all", "all groups", ""} and r["group"] != group:
             continue
-        if not iso(start) <= r["at"] <= iso(now):
+        if not start <= r["at"] <= end:
             continue
+        f = r["fields"]
+        if resource == "risk-analysis" and f["decision"] != "block":
+            continue
+        if resource == "ai-adoption" and not (f["agent"] and f["authorization"]):
+            continue
+        if resource == "settings":
+            f.update(role=role, group=cfg["group"])
         if query and not any(
             query in str(value).casefold()
             for value in (r["name"], r["id"], r["state"], *r["fields"].values())
         ):
             continue
-        control = {"group", "days", "q", "sort", "dir", "page", "size", "id", "view", "tab"}
-        if any(
-            str(cells.get(k, "")).casefold() != v.casefold()
-            for k, v in params.items()
-            if k not in control and v and v.casefold() != "all"
-        ):
+        # Identifiers are literal, including case and the value "all".
+        cells = {**f, **r, "day": r["at"][:10]}
+        if any(str(cells.get(k, "")) != v for k, v in filters.items()):
             continue
         scoped.append(r)
 
-    def sort_key(r):
+    def sort_key(r: Row) -> tuple[int, str | int | float, str]:
         value = r.get(order, r["fields"].get(order, ""))
         if isinstance(value, (bool, int, float)):
             return (0, value, r["id"])
@@ -287,15 +449,15 @@ def listing(database, cfg, resource, role, params):
 
     scoped.sort(key=sort_key, reverse=direction == "desc")
     selected = next((r for r in scoped if r["id"] == params.get("id")), None)
-    result = dict(
+    result: dict[str, object] = dict(
         meta=dict(
             mode="live",
             source=SOURCE,
-            asOf=as_of,
-            processedAt=iso(now),
+            asOf=max((r["at"] for r in scoped), default=end),
+            processedAt=end,
             status="Read-only gateway database",
-            start=iso(start),
-            end=iso(now),
+            start=start,
+            end=end,
             days=days,
             group=group,
             role=role,
@@ -308,15 +470,43 @@ def listing(database, cfg, resource, role, params):
     )
     if selected:
         result["selected"] = selected
+    if resource in REPORTS:
+        result.update(summarize(resource, scoped))
+    # Expose filter options only for the current selection, never outside the role or window.
+    keys = {
+        "analytics": {"decision", "day"},
+        "risk-analysis": {"reason"},
+        "ai-adoption": {"agent"},
+        "audit-trails": {"phase"},
+    }.get(resource, set())
+    keys.update(filters.keys() & EXACT_FILTERS)
+    if keys:
+        facets = {}
+        for key in sorted(keys):
+            options = {
+                r["at"][:10] if key == "day" else str(r["fields"].get(key, "")) for r in scoped
+            }
+            facets[key] = sorted(options - {""})[:100]
+        result["facets"] = facets
     return result
 
 
+class ReaderServer(ThreadingHTTPServer):
+    config: ReaderConfig
+    database: Path
+    bearer: bytes
+
+
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
+    server: ReaderServer
+
+    def log_message(self, *args: object) -> None:
         pass
 
-    def reply(self, status, value, tenant=None):
+    def reply(self, status: int, value: object, tenant: str | None = None) -> None:
         body = json.dumps(value, separators=(",", ":")).encode()
+        if len(body) > MAX_RESPONSE_BYTES:
+            status, body = 503, b'{"error":"EVIDENCE_UNAVAILABLE"}'
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
@@ -326,13 +516,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         cfg = self.server.config
         tenant, role, subject = [
             self.headers.get("X-Vanian-" + k, "") for k in ("Tenant", "Role", "Subject")
         ]
         if (
-            not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.bearer)
+            not hmac.compare_digest(
+                self.headers.get("Authorization", "").encode(), self.server.bearer
+            )
             or tenant != cfg["tenant"]
             or role not in ("Analyst", "Administrator", "Auditor")
             or cfg["members"].get(subject) != role
@@ -358,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {"error": "EVIDENCE_UNAVAILABLE"})
         self.reply(200, data, tenant)
 
-    def reject_write(self):
+    def reject_write(self) -> None:
         self.reply(405, {"error": "READ_ONLY"})
 
     do_POST = do_PUT = do_PATCH = do_DELETE = reject_write
@@ -377,7 +569,11 @@ if __name__ == "__main__":
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(args.cert, args.key)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server = ReaderServer(("127.0.0.1", args.port), Handler)
     server.socket = ctx.wrap_socket(server.socket, server_side=True)
-    server.config, server.database, server.bearer = cfg, args.database, ("Bearer " + secret).encode()
+    server.config, server.database, server.bearer = (
+        cfg,
+        args.database,
+        ("Bearer " + secret).encode(),
+    )
     server.serve_forever()
